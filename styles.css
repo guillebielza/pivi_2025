@@ -95,7 +95,11 @@ a.stat-card:focus-visible { outline: none; box-shadow: var(--ring); }
   border-left: 14px solid transparent; border-right: 14px solid transparent;
   border-top: 22px solid var(--primary-strong);
   z-index: 10; filter: drop-shadow(0 2px 3px rgba(0,0,0,.3));
+  transform-origin: 50% 0;
 }
+/* golpecito de la flecha cada vez que pasa una casilla */
+.pointer.flick { animation: pointerFlick .16s ease-out; }
+@keyframes pointerFlick { 0% { transform: translateX(-50%) rotate(-18deg); } 100% { transform: translateX(-50%) rotate(0deg); } }
 
 /* ---------- Canjear código ---------- */
 .code-row { display: flex; gap: 10px; align-items: stretch; }

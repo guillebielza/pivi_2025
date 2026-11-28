@@ -394,6 +394,7 @@ function submitGuess(){
 
     if (res.ok){
       openModal("🏆 ¡Ganaste!", `La palabra era ${secret}.\n\nPuntos: +${res.gained}`);
+      if (window.PiviCore) PiviCore.celebrate({ points: res.gained });
     } else {
       openModal("🏁 Ganaste", `La palabra era ${secret}.\n\nPero no puntúa: ${res.reason}`);
     }

@@ -285,7 +285,7 @@ function finish() {
       : { ok: false, reason: "No se pudo aplicar la política.", gained: 0 };
     if (res.ok) {
       openModal("🏆 ¡Qué rebotes!", `Mejor intento: ${best} ${unit}\n\nPuntos: +${res.gained}`);
-      if (window.PiviCore) PiviCore.celebrate();
+      if (window.PiviCore) PiviCore.celebrate({ points: res.gained });
     } else {
       openModal("🏁 Fin del reto", `Mejor intento: ${best} ${unit}\n\nNo puntúa: ${res.reason}`);
     }

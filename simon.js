@@ -65,6 +65,8 @@ let actx = null;
 const TONES = [329.63, 261.63, 220.0, 392.0]; // E4, C4, A3, G4
 function tone(i, dur) {
   dur = dur || 0.3;
+  // vibráfono de pivi-core (más bonito que el pitido); el pitido queda de reserva
+  if (window.PiviCore && PiviCore.note) { PiviCore.note(TONES[i] || 330, dur, { pan: [-0.35, 0.35, -0.35, 0.35][i] || 0 }); return; }
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     const o = actx.createOscillator(), g = actx.createGain();
@@ -247,7 +249,7 @@ function finish() {
 
   if (res.ok) {
     openModal("🏆 ¡Buena memoria!", `Rondas superadas: ${level}\n\nPuntos: +${res.gained}`);
-    if (window.PiviCore) PiviCore.celebrate();
+    if (window.PiviCore) PiviCore.celebrate({ points: res.gained });
   } else {
     openModal("🏁 Fin del reto", `Rondas: ${level}\n\nNo puntúa: ${res.reason}`);
   }

@@ -378,6 +378,7 @@ function finishGame(){
 
   if (res.ok){
     openModal("🏆 Fin del reto", `Aciertos: ${correct}\nFallos: ${wrong}\n\nPuntos: +${res.gained}`);
+    if (res.gained > 0 && window.PiviCore) PiviCore.celebrate({ points: res.gained });
   } else {
     openModal("🏁 Fin del reto", `Aciertos: ${correct}\nFallos: ${wrong}\n\nNo puntúa: ${res.reason}`);
   }

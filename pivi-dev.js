@@ -255,6 +255,21 @@
     location.reload();
   }
 
+  // «🎉 Celebrar»: cada toque enseña una celebración distinta (solo efectos, no toca puntos)
+  var celebIdx = 0;
+  var CELEBS = [
+    ["Canje de premio", function () { PiviCore.celebrateReward("🎁"); }],
+    ["Juego con muchos puntos (≥ 7)", function () { PiviCore.celebrate({ points: 8 }); }],
+    ["Juego con pocos puntos", function () { PiviCore.celebrate({ points: 3 }); }],
+    ["0 puntos (ruleta)", function () { if (PiviCore.sfx) PiviCore.sfx("aww"); }]
+  ];
+  function previewCelebration() {
+    if (!window.PiviCore) return;
+    var c = CELEBS[celebIdx++ % CELEBS.length];
+    c[1]();
+    if (PiviCore.toast) PiviCore.toast("🎉 " + c[0] + " (toca otra vez para la siguiente)", 2200);
+  }
+
   function simulatePartner() {
     var amount = 6;
     if (window.PiviLedger) {
@@ -425,7 +440,7 @@
       else if (act === "p100") addPointsDev(100);
       else if (act === "clearRedeemed") clearRedeemed();
       else if (act === "clearCodes") clearUsedCodes();
-      else if (act === "celebrate") { if (window.PiviCore) PiviCore.celebrateReward("🎁"); }
+      else if (act === "celebrate") previewCelebration();
       else if (act === "partner") simulatePartner();
       else if (act === "resetLocks") resetLocks();
       else if (act === "reseed") reseedFromReal();

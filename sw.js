@@ -4,7 +4,7 @@
 // Los puntos NO pasan por aquí: la sincronización con Supabase va directa a la red.
 // También enseña los 🔔 avisos (push) que manda la función pivi-push de Supabase.
 // Cambia el número de versión cuando añadas o quites archivos de la lista.
-const CACHE = 'pivi-v9';
+const CACHE = 'pivi-v10';
 const FILES = [
   './', './index.html', './retos.html', './premios.html', './recuerdos.html',
   './quiz.html', './wordle.html', './memory.html', './missing.html',

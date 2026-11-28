@@ -189,7 +189,7 @@ function finish() {
     openModal("🏁 Fin del reto", `Media: ${media} ms.\n\nDemasiado lento para puntuar: 0 puntos.`);
   } else if (res.ok) {
     openModal("🏆 ¡Buenos reflejos!", `Reacción media: ${media} ms\n\nPuntos: +${res.gained}`);
-    if (window.PiviCore) PiviCore.celebrate();
+    if (window.PiviCore) PiviCore.celebrate({ points: res.gained });
   } else {
     openModal("🏁 Fin del reto", `Media: ${media} ms\n\nNo puntúa: ${res.reason}`);
   }

@@ -31,10 +31,11 @@ if (closePopupBtn) closePopupBtn.onclick = () => popupOverlay.classList.add("hid
 if (popupOverlay) popupOverlay.addEventListener("click", (e) => { if (e.target === popupOverlay) popupOverlay.classList.add("hidden"); });
 
 /* ================== CELEBRACIÓN ================== */
-function celebrateWin() {
-  if (window.PiviCore && PiviCore.celebrate) PiviCore.celebrate({ duration: 2400 });
+function celebrateWin(points) {
+  if (window.PiviCore && PiviCore.celebrate) PiviCore.celebrate({ points: points });
   else if (window.PiviFX && PiviFX.celebrate) PiviFX.celebrate();
 }
+function sfx(name) { if (window.PiviCore && PiviCore.sfx) PiviCore.sfx(name); }
 
 function nowDate() { return (window.PiviClock && PiviClock.now) ? PiviClock.now() : new Date(); }
 function esc(s) {
@@ -200,6 +201,37 @@ function createWheelNumbers() {
 window.addEventListener("resize", createWheelNumbers);
 setTimeout(createWheelNumbers, 0);
 
+// «Clic» de la ruleta cada vez que pasa una casilla por la flecha (la flecha
+// también da un golpecito). Lee el giro real de la animación CSS, así va
+// rápido al principio y se frena al final, igual que la rueda.
+function wheelTicks(slice) {
+  if (!wheel) return;
+  const pointer = document.querySelector(".pointer");
+  let t0 = null, prev = null, total = 0, lastIdx = null, lastTick = -1e9;
+  const angle = () => {
+    const m = getComputedStyle(wheel).transform;
+    const v = m && m.match(/matrix\(([^)]+)\)/);
+    if (!v) return 0;
+    const p = v[1].split(",").map(Number);
+    return Math.atan2(p[1], p[0]) * 180 / Math.PI;
+  };
+  requestAnimationFrame(function frame(now) {
+    if (t0 === null) t0 = now;
+    const a = angle();
+    if (prev === null) total = a;
+    else { let d = a - prev; if (d > 180) d -= 360; if (d < -180) d += 360; total += d; }
+    prev = a;
+    const idx = Math.floor(total / slice);
+    if (lastIdx !== null && idx !== lastIdx && now - lastTick > 30) {
+      lastTick = now;
+      sfx("tick");
+      if (pointer) { pointer.classList.remove("flick"); void pointer.offsetWidth; pointer.classList.add("flick"); }
+    }
+    lastIdx = idx;
+    if (now - t0 < 3600) requestAnimationFrame(frame);
+  });
+}
+
 if (spinBtn) {
   spinBtn.onclick = () => {
     if (spinning) return;
@@ -226,6 +258,7 @@ if (spinBtn) {
     const normalized = ((currentRotation % 360) + 360) % 360;
     currentRotation = currentRotation - normalized + 5 * 360 - sliceCenter;
     wheel.style.transform = `rotate(${currentRotation}deg)`;
+    wheelTicks(degreesPerSlice);
 
     setTimeout(() => {
       spinning = false;
@@ -233,9 +266,10 @@ if (spinBtn) {
       if (window.PiviLedger) { PiviLedger.render(); PiviLedger.renderStreak(); }
 
       if (pointsWon > 0) {
-        celebrateWin();
+        celebrateWin(pointsWon);
         showPopup(`🎉 Has ganado ${pointsWon} ${pointsWon === 1 ? "punto" : "puntos"}`);
       } else {
+        sfx("aww");
         showPopup("😅 Ha salido 0 puntos. Mejor suerte la próxima.");
       }
       updateWheelUI();
@@ -309,7 +343,7 @@ function redeemCode() {
   codeMessage("");
 
   if (window.PiviLedger) PiviLedger.record("code", found.value, "Código canjeado");
-  celebrateWin();
+  celebrateWin(found.value);
   showPopup(`✅ Código canjeado: +${found.value} puntos`);
 }
 if (redeemCodeBtn) redeemCodeBtn.onclick = redeemCode;
