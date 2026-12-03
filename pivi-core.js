@@ -38,7 +38,9 @@
     document.documentElement.setAttribute("data-theme", t);
     // barra de estado del móvil / ventana de la app, del mismo color que el fondo
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", THEME_BAR[t] || THEME_BAR.light);
+    // (mientras se ve la pantalla de carga, la barra va del azul de la ruleta)
+    var splash = document.documentElement.classList.contains("splash-on");
+    if (meta) meta.setAttribute("content", splash ? "#1f2544" : (THEME_BAR[t] || THEME_BAR.light));
     var btns = document.querySelectorAll("[data-theme-toggle]");
     btns.forEach(function (b) {
       b.textContent = t === "dark" ? "☀️" : "🌙";

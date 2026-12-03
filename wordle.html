@@ -13,6 +13,48 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
   <title>Wordle · Pivi</title>
   <script>(function(){try{var t=localStorage.getItem('pivi_theme');if(t!=='light'&&t!=='dark'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#1f1820':'#fbf4ef');}catch(e){}})();</script>
+  <!-- Pantalla de carga: la ruleta del icono girando sobre azul noche. Va aquí
+       dentro (no en un .css aparte) para que salga al instante; solo al abrir
+       la app (1.ª página de la sesión), no al pasar de una página a otra. -->
+  <style>
+    #pivi-splash { display: none; }
+    html.splash-on #pivi-splash { display: flex; position: fixed; inset: 0; z-index: 3000; background: #1f2544; align-items: center; justify-content: center; transition: opacity .35s ease; }
+    html.splash-on body { overflow: hidden; }
+    #pivi-splash.ps-out { opacity: 0; }
+    .ps-box { --s: min(56vw, 240px); position: relative; width: var(--s); height: var(--s); transition: transform .35s ease; }
+    #pivi-splash.ps-out .ps-box { transform: scale(1.12); }
+    .ps-wheel { position: absolute; inset: 0; animation: psSpin .75s linear infinite; }
+    .ps-wheel svg { display: block; width: 100%; height: 100%; }
+    .ps-ptr { position: absolute; left: 50%; top: calc(var(--s) * -.075); width: 0; height: 0; margin-left: calc(var(--s) * -.075); border-left: calc(var(--s) * .075) solid transparent; border-right: calc(var(--s) * .075) solid transparent; border-top: calc(var(--s) * .144) solid #fff4e8; transform-origin: 50% 0; animation: psFlick .125s ease-out infinite; }
+    @keyframes psSpin { to { transform: rotate(360deg); } }
+    @keyframes psFlick { 0% { transform: rotate(-14deg); } 100% { transform: rotate(0deg); } }
+    @media (prefers-reduced-motion: reduce) { .ps-wheel, .ps-ptr { animation: none; } }
+  </style>
+  <script>(function(){try{
+    if(sessionStorage.getItem('pivi_splash'))return;
+    sessionStorage.setItem('pivi_splash','1');
+    var d=document.documentElement,t0=Date.now(),done=false,m=document.querySelector('meta[name="theme-color"]');
+    d.classList.add('splash-on');if(m)m.setAttribute('content','#1f2544');
+    function finish(){var s=document.getElementById('pivi-splash');if(m)m.setAttribute('content',d.getAttribute('data-theme')==='dark'?'#1f1820':'#fbf4ef');
+      if(!s){d.classList.remove('splash-on');return;}
+      s.classList.add('ps-out');setTimeout(function(){d.classList.remove('splash-on');if(s.parentNode)s.parentNode.removeChild(s);},380);}
+    function hide(){if(done)return;done=true;
+      setTimeout(function(){
+        var s=document.getElementById('pivi-splash'),w=s&&s.querySelector('.ps-wheel'),p=s&&s.querySelector('.ps-ptr');
+        if(!w||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){finish();return;}
+        /* la ruleta se frena (como al tirar) y luego se va */
+        var a=0,tr=getComputedStyle(w).transform;if(tr&&tr!=='none'){var v=tr.split('(')[1].split(',');a=Math.atan2(+v[1],+v[0])*180/Math.PI;}
+        w.style.animation='none';w.style.transform='rotate('+a+'deg)';void w.offsetWidth;
+        w.style.transition='transform .8s cubic-bezier(.45,.9,.6,1)';w.style.transform='rotate('+(a+190)+'deg)';
+        if(p)setTimeout(function(){p.style.animation='none';},500);
+        setTimeout(finish,800);
+      },Math.max(0,600-(Date.now()-t0)));}
+    /* lista cuando llegan los puntos de la nube; si no hay nube o no hay
+       cobertura, poco después de cargar; y nunca más de 4 s */
+    window.addEventListener('pivi:hydrated',hide);
+    window.addEventListener('load',function(){setTimeout(hide,window.PIVI_CLOUD&&window.PIVI_CLOUD.url?1500:0);});
+    setTimeout(hide,4000);
+  }catch(e){}})();</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
@@ -20,6 +62,7 @@
   <link rel="stylesheet" href="wordle.css?v=4" />
 </head>
 <body>
+<div id="pivi-splash" aria-hidden="true"><div class="ps-box"><div class="ps-wheel"><svg viewBox="-160 -160 320 320"><g transform="rotate(-90)"><circle r="75" fill="none" stroke="#ff7a6b" stroke-width="150"/><circle r="75" fill="none" stroke="#ffc857" stroke-width="150" stroke-dasharray="78.54 157.08"/><circle r="75" fill="none" stroke="#4ecdc4" stroke-width="150" stroke-dasharray="78.54 157.08" stroke-dashoffset="-78.54"/></g><circle r="150" fill="none" stroke="#fff4e8" stroke-width="12"/><circle r="26" fill="#1f2544" stroke="#fff4e8" stroke-width="8"/></svg></div><div class="ps-ptr"></div></div></div>
 
 <header class="app-header">
   <a class="brand" href="index.html"><span class="brand-name">Pivi</span></a>
@@ -113,7 +156,7 @@
   </div>
 </div>
 
-<script src="pivi-core.js?v=9"></script>
+<script src="pivi-core.js?v=10"></script>
 <script src="cloud-config.js?v=3"></script>
 <script src="pivi-config.js?v=4"></script>
 <script src="pivi-dev.js?v=12"></script>

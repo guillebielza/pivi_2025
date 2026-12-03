@@ -1,10 +1,14 @@
 // sw.js — Hace que Pivi se pueda instalar como app y abra aunque no haya conexión.
-// Primero intenta la versión de internet (así los cambios llegan al momento)
-// y, si no hay conexión, usa la copia guardada en el móvil.
+// Las páginas y los datos: primero internet (así los cambios llegan al momento)
+// y, si no hay conexión o tarda, la copia guardada en el móvil. Los archivos
+// con versión (theme.css?v=7…) y las letras de Google no cambian: salen de la
+// copia al momento, así la app no se queda en blanco al abrirla con poca cobertura.
 // Los puntos NO pasan por aquí: la sincronización con Supabase va directa a la red.
 // También enseña los 🔔 avisos (push) que manda la función pivi-push de Supabase.
 // Cambia el número de versión cuando añadas o quites archivos de la lista.
-const CACHE = 'pivi-v10';
+const CACHE = 'pivi-v11';
+const FONTS = 'pivi-fonts-v1'; // letras de Google (se conservan entre versiones)
+const FONT_HOSTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 const FILES = [
   './', './index.html', './retos.html', './premios.html', './recuerdos.html',
   './quiz.html', './wordle.html', './memory.html', './missing.html',
@@ -29,7 +33,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys =>
-    Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+    Promise.all(keys.filter(k => k !== CACHE && k !== FONTS).map(k => caches.delete(k)))));
   self.clients.claim();
 });
 
@@ -37,6 +41,7 @@ self.addEventListener('activate', e => {
 // si en NET_WAIT_MS no ha respondido y hay copia guardada, se usa la copia
 // (la descarga sigue por detrás y actualiza la copia para la próxima vez).
 const NET_WAIT_MS = 3500;
+const NAV_WAIT_MS = 1500; // las páginas: antes la copia que un rato en blanco
 
 function fromCache(req) {
   return caches.match(req, { ignoreSearch: true })
@@ -47,8 +52,26 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin) return; // Supabase, fuentes…: directo a la red
 
+  // Letras de Google: no cambian → de la copia al momento (y también sin conexión)
+  if (FONT_HOSTS.includes(url.origin)) {
+    e.respondWith(caches.open(FONTS).then(c => c.match(req).then(hit => hit || fetch(req).then(r => {
+      if (r.ok || r.type === 'opaque') c.put(req, r.clone());
+      return r;
+    }))));
+    return;
+  }
+  if (url.origin !== location.origin) return; // Supabase…: directo a la red
+
+  // Con versión en la dirección (?v=N): esa versión ya no cambia nunca
+  if (url.searchParams.has('v')) {
+    e.respondWith(caches.match(req).then(hit => hit || networkFirst(e, req, NET_WAIT_MS)));
+    return;
+  }
+  e.respondWith(networkFirst(e, req, req.mode === 'navigate' ? NAV_WAIT_MS : NET_WAIT_MS));
+});
+
+function networkFirst(e, req, wait) {
   const network = fetch(req).then(r => {
     if (r.ok) {
       const copy = r.clone();
@@ -56,20 +79,20 @@ self.addEventListener('fetch', e => {
     }
     return r;
   });
-  e.waitUntil(network.catch(() => {}));
+  try { e.waitUntil(network.catch(() => {})); } catch (_) { /* ya respondido */ }
 
-  e.respondWith(new Promise(resolve => {
+  return new Promise(resolve => {
     let done = false;
     const finish = r => { if (!done && r) { done = true; resolve(r); } };
-    const timer = setTimeout(() => { fromCache(req).then(finish); }, NET_WAIT_MS);
+    const timer = setTimeout(() => { fromCache(req).then(finish); }, wait);
     network
       .then(r => { clearTimeout(timer); finish(r); })
       .catch(() => {
         clearTimeout(timer);
         fromCache(req).then(hit => { if (hit) finish(hit); else finish(Response.error()); });
       });
-  }));
-});
+  });
+}
 
 /* ---------- 🔔 Avisos (los manda supabase/functions/pivi-push) ----------
    Llegan cifrados como {t: título, b: texto, tag, url}. Con el mismo
