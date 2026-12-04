@@ -233,6 +233,7 @@ function fail() {
 
 function finish() {
   playing = false;
+  if (window.PiviRecords) PiviRecords.submit(GAME_ID, level);
   if (practiceMode) {
     openModal("✅ Fin (práctica)", `Rondas superadas: ${level}.\n\nEn práctica no suma puntos. ¡Otra vez!`);
     return;
@@ -339,3 +340,6 @@ restartBtn.onclick = restartSameMode;
   updatePolicyStatus();
   openStartModal();
 })();
+
+// récord personal de este juego (fila bajo el aviso del reto)
+if (window.PiviRecords) PiviRecords.mount(GAME_ID);

@@ -339,6 +339,12 @@
       lfo.frequency.value = 6; lg.gain.value = 6;
       lfo.connect(lg); lg.connect(o.frequency); lfo.start(t + 0.36); lfo.stop(t + 1.35);
     },
+    // récord batido: tres campanitas que suben y un poco de purpurina
+    record: function (t) {
+      [7, 12, 16, 19].forEach(function (s, i) { bell(st(s), t + i * 0.07, { vol: 0.17, dur: 1, pan: -0.3 + i * 0.2 }); });
+      mallet(st(-5), t, { vol: 0.18, dur: 0.6 });
+      glitter(t + 0.3, 5, 0.6, st(24));
+    },
     // clic de la ruleta al pasar cada casilla
     tick: function (t) {
       noise(t, 0.016, "bandpass", 3000 + Math.random() * 600, 0, 0.45, { q: 1.4 });

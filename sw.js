@@ -6,7 +6,7 @@
 // Los puntos NO pasan por aquí: la sincronización con Supabase va directa a la red.
 // También enseña los 🔔 avisos (push) que manda la función pivi-push de Supabase.
 // Cambia el número de versión cuando añadas o quites archivos de la lista.
-const CACHE = 'pivi-v11';
+const CACHE = 'pivi-v12';
 const FONTS = 'pivi-fonts-v1'; // letras de Google (se conservan entre versiones)
 const FONT_HOSTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 const FILES = [

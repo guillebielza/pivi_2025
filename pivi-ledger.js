@@ -430,4 +430,121 @@
     else { notifyNewFromOther(); renderStreak(); }
     setTimeout(applyFixes, 0); // tras la 1.ª sincronización (ya se sabe qué hay en la nube)
   });
+
+  /* ================= RÉCORDS PERSONALES =================
+     La mejor marca de cada juego y de cada móvil (= cada uno de los dos),
+     contando práctica y reto. Clave "pivi_records" (viaja a la nube; al
+     fusionar, por juego y móvil gana la marca más reciente, que siempre es
+     la mejor de ese móvil porque solo se guarda al mejorarla):
+       { muro: { "d-abc123": { v: 34, ts: "2026-12-04T…" }, … }, … }
+     Cada juego llama a PiviRecords.mount(id) al cargar y a
+     PiviRecords.submit(id, marca) al acabar cada partida/intento. */
+  var REC_KEY = "pivi_records";
+  function plural(one, many) { return function (v) { return v + " " + (v === 1 ? one : many); }; }
+  var REC = {
+    muro:     { fmt: plural("pared", "paredes") },
+    vuelo:    { fmt: plural("columna", "columnas") },
+    cita:     { fmt: plural("fila", "filas") },
+    simon:    { fmt: plural("ronda", "rondas") },
+    reflejos: { low: true, fmt: function (v) { return v + " ms"; } },
+    quiz:     { fmt: function (v) { return v + "/10 aciertos"; } },
+    wordle:   { low: true, fmt: function (v) { return "en " + v + (v === 1 ? " intento" : " intentos"); } }
+  };
+  function recAll() {
+    try {
+      var o = JSON.parse(localStorage.getItem(REC_KEY));
+      return (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
+    } catch (e) { return {}; }
+  }
+  function recBetter(g, a, b) { return REC[g] && REC[g].low ? a < b : a > b; } // ¿a es mejor que b?
+  function recFmt(g, v) { return (REC[g] && v != null) ? REC[g].fmt(v) : "—"; }
+  function recGet(g) {
+    var row = recAll()[g] || {}, me = deviceId(), mine = null, partner = null;
+    Object.keys(row).forEach(function (dev) {
+      var e = row[dev];
+      if (!e || typeof e.v !== "number" || dev === "pareja-sim") return;
+      if (dev === me) mine = e;
+      else if (!partner || recBetter(g, e.v, partner.v)) partner = e; // si hay más móviles, el mejor
+    });
+    return { mine: mine, partner: partner };
+  }
+
+  function recRow(g) {
+    var r = recGet(g);
+    return '<span class="record-chip mine">🏆 Tu récord: <b>' + esc(r.mine ? recFmt(g, r.mine.v) : "—") + '</b></span>' +
+      (r.partner ? '<span class="record-chip partner">💞 Pareja: <b>' + esc(recFmt(g, r.partner.v)) + '</b></span>' : "");
+  }
+  var mounted = null;
+  function recRender(pulse) {
+    if (!mounted) return;
+    var el = document.getElementById("recordRow");
+    if (!el) return;
+    el.innerHTML = recRow(mounted);
+    if (pulse) { var c = el.querySelector(".mine"); if (c) { void c.offsetWidth; c.classList.add("pulse"); } }
+  }
+  // Pone la fila de récords bajo el aviso del reto de la página del juego
+  function recMount(g) {
+    if (!REC[g]) return;
+    mounted = g;
+    function place() {
+      if (document.getElementById("recordRow")) { recRender(); return; }
+      var anchor = document.querySelector(".panel .status-row") || document.querySelector(".panel .info");
+      if (!anchor) return;
+      var el = document.createElement("div");
+      el.id = "recordRow";
+      el.className = "record-row";
+      el.setAttribute("aria-live", "polite");
+      anchor.parentNode.insertBefore(el, anchor.nextSibling);
+      recRender();
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", place); else place();
+  }
+  // Guarda la marca si es la mejor de este móvil y lo celebra
+  function recSubmit(g, v) {
+    if (!REC[g] || typeof v !== "number" || !isFinite(v) || v <= 0) return null;
+    v = Math.round(v);
+    var cur = recGet(g), prev = cur.mine ? cur.mine.v : null, pv = cur.partner ? cur.partner.v : null;
+    if (prev != null && !recBetter(g, v, prev)) return { isNew: false, best: prev, partner: pv };
+    var all = recAll();
+    all[g] = all[g] || {};
+    all[g][deviceId()] = { v: v, ts: nowISO() };
+    try { localStorage.setItem(REC_KEY, JSON.stringify(all)); } catch (e) { return null; }
+    var beat = pv != null && recBetter(g, v, pv) && (prev == null || !recBetter(g, prev, pv));
+    var res = { isNew: true, first: prev == null, prev: prev, best: v, partner: pv, beatPartner: beat };
+    recRender(true);
+    if (window.PiviCore) {
+      var txt = prev == null ? "🏆 Primer récord: " + recFmt(g, v)
+        : "🏆 Nuevo récord: " + recFmt(g, v) + " (antes " + recFmt(g, prev) + ")";
+      if (beat) txt += " · 💞 ¡Superas a tu pareja!";
+      if (PiviCore.toast) PiviCore.toast(txt, 3200);
+      // el primero de cada juego solo se apunta; batirlo sí se celebra
+      if (prev != null || beat) {
+        if (PiviCore.sfx) PiviCore.sfx("record");
+        if (PiviCore.confetti) PiviCore.confetti({ count: 70 });
+      }
+    }
+    return res;
+  }
+  // Retos: chip con el récord en la tarjeta de cada juego
+  function recDecorate() {
+    document.querySelectorAll(".challenge-card[href]").forEach(function (card) {
+      var g = card.getAttribute("href").replace(/\.html$/, "");
+      var meta = card.querySelector(".meta");
+      if (!REC[g] || !meta) return;
+      var r = recGet(g), chip = meta.querySelector(".rec");
+      if (!r.mine && !r.partner) { if (chip) chip.remove(); return; }
+      if (!chip) { chip = document.createElement("span"); chip.className = "rec"; meta.appendChild(chip); }
+      chip.textContent = r.mine
+        ? "🏆 Récord: " + recFmt(g, r.mine.v) + (r.partner ? " · 💞 " + recFmt(g, r.partner.v) : "")
+        : "💞 Récord de tu pareja: " + recFmt(g, r.partner.v);
+    });
+  }
+  // lo que llega de la nube (el récord de la pareja) se ve sin recargar
+  window.addEventListener("pivi:hydrated", function () { recRender(); recDecorate(); });
+  window.addEventListener("storage", function (e) { if (e.key === REC_KEY) { recRender(); recDecorate(); } });
+
+  window.PiviRecords = {
+    GAMES: REC, get: recGet, submit: recSubmit, mount: recMount, decorate: recDecorate,
+    format: recFmt, better: recBetter
+  };
 })();

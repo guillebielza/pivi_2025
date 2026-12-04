@@ -536,6 +536,7 @@ function die(kind) {
   else if (kind === "tarde") floaters.push({ x: clamp(player.x, 70, W - 70), y: -(camRow + 1.3) * TILE, text: "⏰ ¡Tarde!", life: 1 });
   else petals(player.x, y);
   best = Math.max(best, score);
+  if (window.PiviRecords) PiviRecords.submit(GAME_ID, score);
   updateHUD();
   setTimeout(() => {
     if (state !== "dead" || id !== runId) return; // se reinició entretanto
@@ -1425,3 +1426,6 @@ new MutationObserver(readColors).observe(document.documentElement, { attributes:
   openStartModal();
   requestAnimationFrame(frame);
 })();
+
+// récord personal de este juego (fila bajo el aviso del reto)
+if (window.PiviRecords) PiviRecords.mount(GAME_ID);

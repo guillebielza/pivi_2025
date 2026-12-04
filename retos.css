@@ -63,6 +63,9 @@
   padding: 5px 11px; border-radius: var(--radius-pill);
   font-size: .82rem; font-weight: 700; color: var(--text-soft);
 }
+/* récord personal (lo añade PiviRecords.decorate) */
+.meta span.rec { background: #fff4d6; color: #8a6514; border-color: #ffd98a; }
+[data-theme="dark"] .meta span.rec { background: rgba(255, 200, 80, .12); color: #ffd98a; border-color: rgba(255, 200, 80, .35); }
 
 .challenge-actions { display: grid; gap: 10px; margin-top: 16px; }
 .challenge-actions.one { grid-template-columns: 1fr; }

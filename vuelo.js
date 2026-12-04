@@ -251,6 +251,7 @@ function die() {
   try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) { /* sin vibración */ }
   if (letter.vy < 0) letter.vy = 0;
   best = Math.max(best, score);
+  if (window.PiviRecords) PiviRecords.submit(GAME_ID, score);
   updateHUD();
   setTimeout(() => {
     if (state !== "dead" || id !== runId) return; // se reinició entretanto
@@ -819,3 +820,6 @@ new MutationObserver(readColors).observe(document.documentElement, { attributes:
   openStartModal();
   requestAnimationFrame(frame);
 })();
+
+// récord personal de este juego (fila bajo el aviso del reto)
+if (window.PiviRecords) PiviRecords.mount(GAME_ID);

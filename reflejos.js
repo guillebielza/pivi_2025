@@ -175,6 +175,7 @@ function finish() {
   state = "done";
   clearWait();
   const media = avg(times);
+  if (window.PiviRecords) PiviRecords.submit(GAME_ID, media);
   if (practiceMode) {
     openModal("✅ Fin (práctica)", `Reacción media: ${media} ms.\n\nEn práctica no suma puntos.`);
     setArea("idle", "Práctica terminada", "Pulsa Reiniciar para otra");
@@ -267,3 +268,6 @@ restartBtn.onclick = restartSameMode;
   updatePolicyStatus();
   openStartModal();
 })();
+
+// récord personal de este juego (fila bajo el aviso del reto)
+if (window.PiviRecords) PiviRecords.mount(GAME_ID);

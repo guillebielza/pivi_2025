@@ -69,6 +69,8 @@ function renderWeekend() {
 
 setPointsUI();
 renderWeekend();
+// récord personal de cada juego en su tarjeta (se repinta al llegar la nube)
+if (window.PiviRecords) PiviRecords.decorate();
 window.addEventListener("pivi:hydrated", () => { setPointsUI(); renderWeekend(); });
 // el modo Dev puede cambiar el día simulado
 window.addEventListener("pivi:config", renderWeekend);

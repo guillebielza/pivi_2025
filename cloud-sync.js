@@ -27,7 +27,7 @@
 
   // Claves de localStorage que viajan a la nube
   var EXACT_KEYS = ["points", "redeemedRewards", "revokedRewards", "usedCodes", "activityLog", "pivi_streak", "pivi_fixes",
-                    "pivi_canjes", "pivi_meses"];
+                    "pivi_canjes", "pivi_meses", "pivi_records"];
   var PREFIXES = ["wheel_spin_", "weekend_played_", "weekend_rewarded_"];
   var META_UPDATED = "pivi_updated_at";
 
@@ -226,6 +226,28 @@
     var str = JSON.stringify(order.map(function (id) { return byId[id]; }));
     return (cloudStr != null && JSON.stringify(parseArr(cloudStr)) === str) ? cloudStr : str;
   }
+  // Récords: por juego y móvil gana la marca más reciente (cada móvil solo
+  // escribe la suya, y solo cuando la mejora)
+  function parseObj(v) {
+    try { var o = JSON.parse(v); return (o && typeof o === "object" && !Array.isArray(o)) ? o : {}; } catch (_) { return {}; }
+  }
+  function mergeRecords(localStr, cloudStr) {
+    var out = {};
+    [parseObj(cloudStr), parseObj(localStr)].forEach(function (src) {
+      Object.keys(src).forEach(function (g) {
+        var row = src[g];
+        if (!row || typeof row !== "object") return;
+        out[g] = out[g] || {};
+        Object.keys(row).forEach(function (dev) {
+          var e = row[dev], cur = out[g][dev];
+          if (!e || typeof e.v !== "number") return;
+          if (!cur || String(e.ts || "") > String(cur.ts || "")) out[g][dev] = e;
+        });
+      });
+    });
+    var str = JSON.stringify(out);
+    return (cloudStr != null && JSON.stringify(parseObj(cloudStr)) === str) ? cloudStr : str;
+  }
   function mergeStreak(localStr, cloudStr) {
     var a, b;
     try { a = JSON.parse(localStr); } catch (_) {}
@@ -252,6 +274,8 @@
         out[k] = mergeCanjes(lv, cv);
       } else if (k === "pivi_meses") {
         out[k] = cv != null ? cv : lv; // se recalcula abajo, con el registro ya fusionado
+      } else if (k === "pivi_records") {
+        out[k] = mergeRecords(lv, cv);
       } else if (k === "pivi_streak") {
         out[k] = mergeStreak(lv, cv);
       } else if (isLockKey(k)) {

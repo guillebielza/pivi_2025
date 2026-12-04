@@ -364,6 +364,7 @@ function finishGame(){
   stopTimer();
   clearTimeout(advanceTimer);
   running = false;
+  if (window.PiviRecords) PiviRecords.submit(GAME_ID, correct);
 
   const gained = practiceMode ? 0 : correct; // +1 por acierto
   if (practiceMode){
@@ -477,3 +478,6 @@ restartBtn.onclick = restartSameMode;
 
   openStartModal();
 })();
+
+// récord personal de este juego (fila bajo el aviso del reto)
+if (window.PiviRecords) PiviRecords.mount(GAME_ID);

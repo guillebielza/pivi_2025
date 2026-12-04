@@ -381,6 +381,7 @@ function submitGuess(){
 
   if (guess === secret){
     finished = true;
+    if (window.PiviRecords) PiviRecords.submit(GAME_ID, row + 1); // récord = en cuántos intentos
 
     if (practiceMode){
       openModal("✅ ¡Correcto!", `La palabra era ${secret}. (Modo práctica, no suma puntos)`);
@@ -473,3 +474,5 @@ newBtn.onclick = restartSameMode;
   openStartModal();
 })();
 
+// récord personal de este juego (fila bajo el aviso del reto)
+if (window.PiviRecords) PiviRecords.mount(GAME_ID);
