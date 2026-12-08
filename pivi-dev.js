@@ -7,8 +7,9 @@
      SINCRONIZACIÓN se pausa. Tus puntos/canjeos reales no se tocan.
      Al salir de Dev y recargar, vuelves a tus datos reales.
    - Capacidades: saltar reglas (ruleta/retos), editar puntos y
-     candados, forzar recompensas y celebración, viajar en el tiempo
-     y simular un evento de tu pareja.
+     candados, forzar recompensas y celebración y viajar en el tiempo.
+   - Pivi es de UNA persona: ella juega y lo disfruta; el dueño lo
+     controla desde aquí (premios, códigos, ruleta, notas).
 
    Carga este script DESPUÉS de cloud-config.js y ANTES de
    pivi-ledger.js / cloud-sync.js.
@@ -271,21 +272,6 @@
     if (PiviCore.toast) PiviCore.toast("🎉 " + c[0] + " (toca otra vez para la siguiente)", 2200);
   }
 
-  function simulatePartner() {
-    var amount = 6;
-    if (window.PiviLedger) {
-      // evento de "otro dispositivo": fuerza device distinto
-      var log = PiviLedger.readLog();
-      log.push({
-        id: "sim-" + Date.now(), ts: new Date().toISOString(),
-        type: "wheel", delta: amount, label: "Ruleta (pareja)", device: "pareja-sim", dev: true
-      });
-      localStorage.setItem("activityLog", JSON.stringify(log)); // sandbox
-      addPointsDev(amount); // la pareja también suma (solo en el sandbox)
-    }
-    if (window.PiviCore) PiviCore.toast("💞 Tu pareja: Ruleta (pareja) (+" + amount + ")", 2600);
-  }
-
   /* ---------- aviso visible en todas las páginas ---------- */
   function markDevUI() {
     if (!document.getElementById("piviDevStyle")) {
@@ -401,10 +387,9 @@
       '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">' +
         '<button data-act="clearRedeemed" style="' + btnCss() + '">Vaciar canjeadas</button>' +
         '<button data-act="celebrate" style="' + btnCss("#ffd6a5", "#3a2a10") + '">🎉 Celebrar</button>' +
-        '<button data-act="partner" style="' + btnCss("#ffc8dd", "#3a1f25") + '">💞 Simular pareja</button>' +
       '</div>' +
 
-      section("Contenido REAL (afecta a los dos)") +
+      section("Contenido REAL (todos los móviles)") +
       '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">' +
         '<button data-act="gestor" style="' + btnCss("#ffc8dd", "#3a1f25") + '">🎁 Gestor de premios</button>' +
         '<button data-act="content" style="' + btnCss("#a0c4ff", "#0d1b33") + '">📦 Códigos / ruleta / PIN</button>' +
@@ -442,7 +427,6 @@
       else if (act === "clearRedeemed") clearRedeemed();
       else if (act === "clearCodes") clearUsedCodes();
       else if (act === "celebrate") previewCelebration();
-      else if (act === "partner") simulatePartner();
       else if (act === "resetLocks") resetLocks();
       else if (act === "reseed") reseedFromReal();
       else if (act === "wipe") wipeSandbox();
@@ -487,7 +471,7 @@
   function openGestor() {
     if (window.PiviGestor) { PiviGestor.open(); return; }
     (window.PiviPremios ? Promise.resolve() : loadScript("pivi-premios.js?v=2"))
-      .then(function () { return loadScript("pivi-gestor.js?v=1"); })
+      .then(function () { return loadScript("pivi-gestor.js?v=2"); })
       .then(function () { if (window.PiviGestor) PiviGestor.open(); })
       .catch(function (e) { window.alert("No se ha podido abrir el gestor de premios: " + e.message); });
   }
@@ -512,7 +496,7 @@
       : "⚠️ Sin nube configurada: el cambio solo afecta a esta sesión.";
     var realWarn = hasCloud
       ? '<div style="margin:2px 0 8px;padding:8px 10px;border-radius:10px;background:#3a1f25;color:#ffc8dd;font-weight:700">' +
-          '⚠️ Esto NO es el sandbox: cambia el contenido REAL (códigos, ruleta y PIN) en los dos móviles.</div>'
+          '⚠️ Esto NO es el sandbox: cambia el contenido REAL (códigos, ruleta y PIN) en todos los móviles.</div>'
       : "";
 
     var ov = document.createElement("div");
@@ -573,7 +557,7 @@
         devPin: pin || undefined
       };
       if (!window.PiviContent) { close(); return; }
-      if (PiviContent.hasCloud && !window.confirm("Vas a cambiar el contenido REAL (no el sandbox): códigos, ruleta y PIN para los dos móviles.\n\n¿Guardar?")) return;
+      if (PiviContent.hasCloud && !window.confirm("Vas a cambiar el contenido REAL (no el sandbox): códigos, ruleta y PIN en todos los móviles.\n\n¿Guardar?")) return;
       PiviContent.save(content).then(function () {
         if (window.PiviCore) PiviCore.toast("📦 Contenido guardado y sincronizado", 2400);
         close();

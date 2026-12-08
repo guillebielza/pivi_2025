@@ -5,13 +5,14 @@
      nube y se FUSIONA por unión (nunca se pierde un evento aunque
      dos dispositivos jueguen a la vez).
    - El historial NO es la fuente de verdad de los puntos (eso sigue
-     siendo "points"); solo registra qué pasó, para el feed, la racha
-     y el aviso "tu pareja ha hecho algo".
+     siendo "points"); solo registra qué pasó, para el feed y la racha.
+     Pivi es de UNA persona (ella juega; el dueño solo lo gestiona en
+     modo Dev): todo lo del registro es suyo, venga del móvil que venga.
    - Si no hay contenedor en la página, los helpers de render no hacen
      nada: el módulo es seguro de incluir en cualquier página.
    - RECUERDOS (para que el histórico dure años):
        · "pivi_canjes": una "foto" de cada canje (nombre, emoji, puntos,
-         fecha, quién). No depende del catálogo: aunque un premio se
+         fecha). No depende del catálogo: aunque un premio se
          edite o se quite, su recuerdo queda igual. Nunca se recorta.
        · "pivi_meses": resumen permanente de cada mes (puntos ganados,
          por ruleta/retos/códigos…). El registro de eventos sí se
@@ -310,44 +311,25 @@
       box.innerHTML = '<li class="feed-empty muted">Aún no hay actividad. ¡Gana tus primeros puntos! ✨</li>';
       return;
     }
-    var me = deviceId();
     var limit = Number(box.getAttribute("data-limit")) || 14; // Inicio: 5; Recuerdos: 14
     box.innerHTML = log.slice(0, limit).map(function (e) {
       var sign = e.delta > 0 ? "+" + e.delta : (e.delta < 0 ? String(e.delta) : "");
       var cls = e.delta > 0 ? "pos" : (e.delta < 0 ? "neg" : "");
-      var mine = e.device === me ? "" : ' title="Desde otro dispositivo"';
-      return '<li class="feed-item"' + mine + '>'
+      return '<li class="feed-item">'
         + '<span class="feed-ic">' + (ICONS[e.type] || "•") + '</span>'
-        + '<span class="feed-label">' + esc(e.label || e.type) + (e.device !== me ? ' <span class="feed-who">· pareja</span>' : '') + '</span>'
+        + '<span class="feed-label">' + esc(e.label || e.type) + '</span>'
         + (sign ? '<span class="feed-delta ' + cls + '">' + sign + '</span>' : '')
         + '<span class="feed-time">' + timeAgo(e.ts) + '</span>'
         + '</li>';
     }).join("");
   }
 
-  /* Aviso tras sincronizar: ¿hay eventos nuevos de OTRO dispositivo? */
+  /* Tras sincronizar: lo que llega de la nube se pinta y se da por visto.
+     (Antes avisaba de "lo que hizo tu pareja" desde otro móvil; Pivi es de
+     una sola persona, así que lo de otro móvil también es suyo: sin aviso.
+     Al dueño le llega por los avisos push «👀 Su actividad», ver pivi-avisos.js.) */
   function notifyNewFromOther() {
-    var log = readLog();
-    if (!log.length) return;
-    var me = deviceId();
-    var lastSeen = localStorage.getItem(SEEN_KEY);
-    // índice del último visto
-    var seenIdx = -1;
-    if (lastSeen) {
-      for (var i = log.length - 1; i >= 0; i--) { if (log[i].id === lastSeen) { seenIdx = i; break; } }
-    }
-    // primer evento posterior al visto que sea de otro dispositivo
-    var fresh = null;
-    for (var j = seenIdx + 1; j < log.length; j++) {
-      if (log[j].device !== me && !isHidden(log[j])) { fresh = log[j]; }
-    }
-    // marca todo como visto
-    localStorage.setItem(SEEN_KEY, log[log.length - 1].id);
-    if (fresh && window.PiviCore && PiviCore.toast) {
-      var txt = fresh.delta > 0 ? "💞 Tu pareja: " + fresh.label + " (+" + fresh.delta + ")"
-        : "💞 Tu pareja: " + fresh.label;
-      PiviCore.toast(txt, 2600);
-    }
+    markSeen();
     render();
   }
 
@@ -432,8 +414,10 @@
   });
 
   /* ================= RÉCORDS PERSONALES =================
-     La mejor marca de cada juego y de cada móvil (= cada uno de los dos),
-     contando práctica y reto. Clave "pivi_records" (viaja a la nube; al
+     La mejor marca de cada juego en ESTE móvil, contando práctica y reto.
+     (Pivi es de una sola persona: no hay récord "de la pareja". Las marcas
+     de otros móviles se guardan en la nube pero no se enseñan, así las
+     pruebas del dueño desde su móvil no se mezclan con las de ella.) Clave "pivi_records" (viaja a la nube; al
      fusionar, por juego y móvil gana la marca más reciente, que siempre es
      la mejor de ese móvil porque solo se guarda al mejorarla):
        { muro: { "d-abc123": { v: 34, ts: "2026-12-04T…" }, … }, … }
@@ -459,20 +443,13 @@
   function recBetter(g, a, b) { return REC[g] && REC[g].low ? a < b : a > b; } // ¿a es mejor que b?
   function recFmt(g, v) { return (REC[g] && v != null) ? REC[g].fmt(v) : "—"; }
   function recGet(g) {
-    var row = recAll()[g] || {}, me = deviceId(), mine = null, partner = null;
-    Object.keys(row).forEach(function (dev) {
-      var e = row[dev];
-      if (!e || typeof e.v !== "number" || dev === "pareja-sim") return;
-      if (dev === me) mine = e;
-      else if (!partner || recBetter(g, e.v, partner.v)) partner = e; // si hay más móviles, el mejor
-    });
-    return { mine: mine, partner: partner };
+    var e = (recAll()[g] || {})[deviceId()];
+    return { mine: (e && typeof e.v === "number") ? e : null };
   }
 
   function recRow(g) {
     var r = recGet(g);
-    return '<span class="record-chip mine">🏆 Tu récord: <b>' + esc(r.mine ? recFmt(g, r.mine.v) : "—") + '</b></span>' +
-      (r.partner ? '<span class="record-chip partner">💞 Pareja: <b>' + esc(recFmt(g, r.partner.v)) + '</b></span>' : "");
+    return '<span class="record-chip mine">🏆 Tu récord: <b>' + esc(r.mine ? recFmt(g, r.mine.v) : "—") + '</b></span>';
   }
   var mounted = null;
   function recRender(pulse) {
@@ -503,22 +480,20 @@
   function recSubmit(g, v) {
     if (!REC[g] || typeof v !== "number" || !isFinite(v) || v <= 0) return null;
     v = Math.round(v);
-    var cur = recGet(g), prev = cur.mine ? cur.mine.v : null, pv = cur.partner ? cur.partner.v : null;
-    if (prev != null && !recBetter(g, v, prev)) return { isNew: false, best: prev, partner: pv };
+    var cur = recGet(g), prev = cur.mine ? cur.mine.v : null;
+    if (prev != null && !recBetter(g, v, prev)) return { isNew: false, best: prev };
     var all = recAll();
     all[g] = all[g] || {};
     all[g][deviceId()] = { v: v, ts: nowISO() };
     try { localStorage.setItem(REC_KEY, JSON.stringify(all)); } catch (e) { return null; }
-    var beat = pv != null && recBetter(g, v, pv) && (prev == null || !recBetter(g, prev, pv));
-    var res = { isNew: true, first: prev == null, prev: prev, best: v, partner: pv, beatPartner: beat };
+    var res = { isNew: true, first: prev == null, prev: prev, best: v };
     recRender(true);
     if (window.PiviCore) {
       var txt = prev == null ? "🏆 Primer récord: " + recFmt(g, v)
         : "🏆 Nuevo récord: " + recFmt(g, v) + " (antes " + recFmt(g, prev) + ")";
-      if (beat) txt += " · 💞 ¡Superas a tu pareja!";
       if (PiviCore.toast) PiviCore.toast(txt, 3200);
       // el primero de cada juego solo se apunta; batirlo sí se celebra
-      if (prev != null || beat) {
+      if (prev != null) {
         if (PiviCore.sfx) PiviCore.sfx("record");
         if (PiviCore.confetti) PiviCore.confetti({ count: 70 });
       }
@@ -532,14 +507,12 @@
       var meta = card.querySelector(".meta");
       if (!REC[g] || !meta) return;
       var r = recGet(g), chip = meta.querySelector(".rec");
-      if (!r.mine && !r.partner) { if (chip) chip.remove(); return; }
+      if (!r.mine) { if (chip) chip.remove(); return; }
       if (!chip) { chip = document.createElement("span"); chip.className = "rec"; meta.appendChild(chip); }
-      chip.textContent = r.mine
-        ? "🏆 Récord: " + recFmt(g, r.mine.v) + (r.partner ? " · 💞 " + recFmt(g, r.partner.v) : "")
-        : "💞 Récord de tu pareja: " + recFmt(g, r.partner.v);
+      chip.textContent = "🏆 Récord: " + recFmt(g, r.mine.v);
     });
   }
-  // lo que llega de la nube (el récord de la pareja) se ve sin recargar
+  // lo que llega de la nube se ve sin recargar
   window.addEventListener("pivi:hydrated", function () { recRender(); recDecorate(); });
   window.addEventListener("storage", function (e) { if (e.key === REC_KEY) { recRender(); recDecorate(); } });
 

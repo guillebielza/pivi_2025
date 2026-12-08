@@ -11,7 +11,10 @@
      Pivi al tocarlo.
    - En iPhone solo funciona con Pivi instalada en la pantalla de
      inicio (iOS 16.4 o más).
-   - En modo Dev, el panel deja además mandar una nota a la pareja.
+   - Pivi es de UNA persona (ella juega; el dueño lo controla). En modo
+     Dev el panel deja además mandarle una nota y enseña el aviso
+     «👀 Su actividad» (lo que hace ella), que solo llega a los móviles
+     que lo encienden: así el dueño se entera de sus canjes.
    - OJO: se carga ANTES de pivi-dev.js para quedarse con la config de
      la nube (el modo Dev pone window.PIVI_CLOUD = null).
    ============================================================ */
@@ -32,10 +35,14 @@
   var TIPOS = [
     { id: "ruleta", ic: "🎡", nombre: "Ruleta", txt: "Lunes y miércoles, si aún no se ha tirado" },
     { id: "finde", ic: "🎮", nombre: "Retos del finde", txt: "El sábado al abrirse y el domingo si quedan" },
-    { id: "pareja", ic: "💞", nombre: "Lo que hace tu pareja", txt: "Puntos, partidas y canjes" },
     { id: "premios", ic: "🎯", nombre: "Premios", txt: "Al llegar a un nivel y cuando hay premios nuevos" },
-    { id: "notas", ic: "💌", nombre: "Notas", txt: "Mensajes que te mandan desde Pivi" }
+    { id: "notas", ic: "💌", nombre: "Notas", txt: "Mensajes que te mandan desde Pivi" },
+    // solo para el dueño: sale en modo Dev y viene apagado (hay que encenderlo)
+    { id: "actividad", ic: "👀", nombre: "Su actividad", txt: "Cuando juega, suma puntos o canjea un premio (solo modo Dev)", dev: true, def: false }
   ];
+  function tiposVisibles() {
+    return TIPOS.filter(function (t) { return !t.dev || window.PIVI_DEV; });
+  }
 
   /* ---------- utilidades ---------- */
   function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -110,7 +117,8 @@
   function prefs() {
     var p = {};
     try { p = JSON.parse(get(K_PREFS)) || {}; } catch (e) {}
-    TIPOS.forEach(function (t) { if (typeof p[t.id] !== "boolean") p[t.id] = true; });
+    TIPOS.forEach(function (t) { if (typeof p[t.id] !== "boolean") p[t.id] = t.def !== false; });
+    delete p.pareja; // preferencia antigua («Lo que hace tu pareja»): ya no se usa
     return p;
   }
 
@@ -277,7 +285,7 @@
 
   function lista(activa) {
     var p = prefs();
-    return '<ul class="avisos-list">' + TIPOS.map(function (t) {
+    return '<ul class="avisos-list">' + tiposVisibles().map(function (t) {
       return '<li><label class="aviso-row"><span class="av-ic" aria-hidden="true">' + t.ic + '</span>' +
         '<span class="av-tx"><b>' + t.nombre + '</b><small>' + t.txt + '</small></span>' +
         '<input type="checkbox" class="aviso-sw" data-tipo="' + t.id + '"' + (p[t.id] ? " checked" : "") +

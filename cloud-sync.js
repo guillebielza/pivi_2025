@@ -147,8 +147,8 @@
        - pivi_streak                 -> mayor racha / día más reciente
        - points                      -> lo de la NUBE + lo que este
          dispositivo ha ganado/gastado y aún no ha subido (eventos
-         "pendientes" que apunta pivi-ledger.js). Así, si los dos
-         jugáis a la vez, se suman los puntos de ambos en vez de
+         "pendientes" que apunta pivi-ledger.js). Así, si dos móviles
+         guardan a la vez, se suman los puntos de ambos en vez de
          quedarse solo con los del último que guardó.
   */
   var PENDING_KEY = "pivi_pending_ev"; // local: ids de eventos aún no subidos

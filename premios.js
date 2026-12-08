@@ -123,7 +123,7 @@
     // acceso a Recuerdos
     var sub = document.getElementById("recuerdosSub");
     var n = (window.PiviLedger && PiviLedger.visibleCanjes) ? PiviLedger.visibleCanjes().length : 0;
-    if (sub) sub.textContent = n ? n + (n === 1 ? " premio canjeado" : " premios canjeados") + " · con su fecha y quién" : "Lo que canjeéis se guarda aquí, con su fecha";
+    if (sub) sub.textContent = n ? n + (n === 1 ? " premio canjeado" : " premios canjeados") + " · con su fecha" : "Lo que canjees se guarda aquí, con su fecha";
   }
   window.renderRewards = render; // lo usan cloud-sync (al hidratar), el modo Dev y las correcciones
 

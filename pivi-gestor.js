@@ -6,7 +6,7 @@
    - Cada premio va en un NIVEL; su precio es el del nivel. Cambiar el
      precio de un nivel cambia el de todos sus premios.
    - Guardar escribe el catálogo COMPLETO en la nube (pivi_content) y
-     aparece al momento en los dos móviles. Los ids nunca se reutilizan:
+     aparece al momento en todos los móviles. Los ids nunca se reutilizan:
      un premio se retira, no se borra.
    - Copia de seguridad: descargar / restaurar el catálogo en JSON.
    Lo ya canjeado no cambia: Recuerdos guarda su propia "foto".
@@ -281,7 +281,7 @@
     if (p.length) { window.alert("Antes de guardar:\n\n• " + p.slice(0, 8).join("\n• ") + (p.length > 8 ? "\n…" : "")); return; }
     if (!window.PiviContent) { window.alert("No se puede guardar: falta PiviContent."); return; }
     var hasCloud = !!PiviContent.hasCloud;
-    if (hasCloud && !window.confirm("Vas a cambiar los premios REALES en los dos móviles.\n\n¿Guardar?")) return;
+    if (hasCloud && !window.confirm("Vas a cambiar los premios REALES en todos los móviles.\n\n¿Guardar?")) return;
     var btn = document.getElementById("pgSave");
     if (btn) { btn.disabled = true; btn.textContent = "Guardando…"; }
     PiviContent.save({ recompensas: catalogOut(), niveles: levelsOut(), recompensasOverride: {} })
@@ -343,7 +343,7 @@
         el("button", { type: "button", style: btnCss("#ff7d8c", "#2a1016"), onclick: function () { close(false); } }, ["Cerrar"])
       ]),
       el("div", { style: "margin:0 14px 8px;padding:8px 10px;border-radius:10px;font-weight:700;" + (hasCloud ? "background:#3a1f25;color:#ffc8dd" : "background:#251d24;color:#caffbf"),
-        text: hasCloud ? "⚠️ Esto NO es el sandbox: al guardar cambian los premios REALES de los dos móviles. Lo ya canjeado no cambia (Recuerdos guarda su foto)."
+        text: hasCloud ? "⚠️ Esto NO es el sandbox: al guardar cambian los premios REALES de todos los móviles. Lo ya canjeado no cambia (Recuerdos guarda su foto)."
                        : "Sin nube en este navegador: los cambios solo se aplican en esta sesión." }),
       el("div", { id: "pgBody", style: "flex:1;overflow:auto;padding:4px 14px 14px" }, [el("div", { style: "opacity:.7", text: "Cargando premios…" })]),
       el("div", { style: "padding:8px 14px 12px;border-top:1px solid #3c2e39;background:#191320" }, [

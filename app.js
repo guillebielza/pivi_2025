@@ -101,7 +101,7 @@ function updatePremiosCard() {
 function updateRecuerdosCard() {
   if (!recuerdosSubEl || !window.PiviLedger || !PiviLedger.visibleCanjes) return;
   const list = PiviLedger.visibleCanjes();
-  if (!list.length) { recuerdosSubEl.textContent = "Aquí se guardará todo lo que canjeéis 💞"; return; }
+  if (!list.length) { recuerdosSubEl.textContent = "Aquí se guardará todo lo que canjees 💞"; return; }
   const last = list[0];
   recuerdosSubEl.textContent = `${list.length} ${list.length === 1 ? "recuerdo" : "recuerdos"} · último: ${last.emoji} ${last.nombre}`;
 }

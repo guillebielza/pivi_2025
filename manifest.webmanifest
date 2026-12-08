@@ -1,7 +1,7 @@
 {
   "name": "Pivi",
   "short_name": "Pivi",
-  "description": "Jugamos, sumamos y lo celebramos juntos: gana Pivi Puntos con la ruleta, los retos y los códigos, y canjéalos por planes y regalos.",
+  "description": "Tu rincón de juegos y sorpresas: gana Pivi Puntos con la ruleta, los retos y los códigos, y canjéalos por planes y regalos.",
   "id": "./",
   "start_url": "./index.html",
   "scope": "./",

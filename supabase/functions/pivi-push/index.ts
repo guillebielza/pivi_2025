@@ -14,12 +14,18 @@
      - Reloj (pg_cron, cada 15 min): recordatorios de ruleta y retos.
      - La web: GET → clave pública para apuntarse a los avisos.
 
+   Pivi es de UNA persona: ella juega y lo disfruta; el dueño lo
+   controla (modo Dev). Los textos le hablan a ella, de tú.
+
    Qué avisa (cada móvil elige en «🔔 Avisos»):
-     ruleta  lunes y miércoles 10:00 y 21:00, si aún no se ha tirado
-     finde   sábado 10:00 (retos abiertos) y domingo 18:00 (si quedan)
-     pareja  lo que hace el otro dispositivo (puntos, partidas, canjes)
-     premios al llegar a un nivel y cuando hay premios nuevos
-     notas   mensajes de pivi_notas (modo Dev o «aviso de prueba»)
+     ruleta    lunes y miércoles 10:00 y 21:00, si aún no se ha tirado
+     finde     sábado 10:00 (retos abiertos) y domingo 18:00 (si quedan)
+     premios   al llegar a un nivel y cuando hay premios nuevos
+     notas     mensajes de pivi_notas (modo Dev o «aviso de prueba»)
+     actividad para el DUEÑO: lo que hace ella (puntos, partidas,
+               canjes). Solo a los móviles que lo encienden a propósito
+               (prefs.actividad === true; el interruptor solo sale en
+               modo Dev). La antigua preferencia "pareja" ya no cuenta.
    De 23:00 a 8:00 no se avisa de lo automático: se guarda y llega
    por la mañana. Las notas llegan siempre.
 
@@ -228,6 +234,8 @@ function diaAntes(fecha) {
 }
 const esNoche = (t) => t.h >= 23 || t.h < 8;
 function leerJSON(s, def) { try { const v = typeof s === "string" ? JSON.parse(s) : s; return v == null ? def : v; } catch (_) { return def; } }
+// avisos que solo llegan a quien los activa (el resto: salvo que se apaguen)
+const SOLO_SI_ACTIVADO = new Set(["actividad"]);
 // lo mismo que PiviLedger.isHidden: pruebas, anulados y correcciones
 const oculto = (e) => !e || !!e.dev || e.type === "fix" || e.device === "pareja-sim" || /^undo-/.test(String(e.id));
 
@@ -241,6 +249,7 @@ function nombrePremio(r) {
   return r && r.nombre ? r.nombre : (r && r.tipo ? r.tipo : "Premio") + " de " + (r && r.coste) + " pts";
 }
 
+// Texto del aviso «actividad» (lo lee el dueño: "tu pareja" = ella)
 export function textoPareja(evs) {
   const linea = (e) => (ICONOS[e.type] || "•") + " " + (e.label || e.type) + (e.delta > 0 ? " (+" + e.delta + ")" : "");
   if (evs.length === 1) {
@@ -273,7 +282,7 @@ export function recordatorios(st, cont, t, enviados) {
     if (!tirada && entre(10, 14)) {
       una("ruleta-a:" + t.fecha, {
         tipo: "ruleta", titulo: "🎡 ¡Hoy toca ruleta!",
-        cuerpo: "Una tirada para los dos, hasta " + Math.max(...valores) + " pts. ¿Quién la tira?",
+        cuerpo: "Tienes una tirada, hasta " + Math.max(...valores) + " pts. ¡A ver qué sale!",
         url: "index.html#ruleta", ttl: 4 * HORA
       });
     }
@@ -292,7 +301,7 @@ export function recordatorios(st, cont, t, enviados) {
         tipo: "finde", titulo: "🎮 ¡Retos del finde abiertos!",
         cuerpo: quedan === JUEGOS.length
           ? JUEGOS.length + " juegos, un intento cada uno. ¡Suerte!"
-          : "Os quedan " + quedan + " de " + JUEGOS.length + " juegos este finde.",
+          : "Te quedan " + quedan + " de " + JUEGOS.length + " juegos este finde.",
         url: "retos.html", ttl: 6 * HORA
       });
     }
@@ -321,7 +330,7 @@ async function revisarPerfil(perfil, subs, claves) {
     const primera = !m.iniciado; // la 1.ª vez solo se toma nota de lo que hay (no se avisa del pasado)
     m.enviados = m.enviados || {};
 
-    // 1) lo que ha hecho el otro dispositivo
+    // 1) lo que ha hecho ella (aviso «actividad», solo para el dueño)
     const log = leerJSON(st.activityLog, []).filter((e) => e && e.id);
     const ids = new Set(log.map((e) => e.id));
     const vistos = new Set((m.vistos || []).filter((id) => ids.has(id)));
@@ -334,7 +343,7 @@ async function revisarPerfil(perfil, subs, claves) {
         .filter((e) => !oculto(e) && Date.now() - Date.parse(e.ts) < 36 * HORA)
         .sort((a, b) => (a.ts < b.ts ? -1 : 1))
         .forEach((e) => { if (!porDisp.has(e.device)) porDisp.set(e.device, []); porDisp.get(e.device).push(e); });
-      porDisp.forEach((evs, disp) => avisos.push({ tipo: "pareja", excepto: disp, ttl: 24 * HORA, ...textoPareja(evs) }));
+      porDisp.forEach((evs, disp) => avisos.push({ tipo: "actividad", excepto: disp, ttl: 24 * HORA, ...textoPareja(evs) }));
     }
     m.vistos = [...vistos];
 
@@ -346,8 +355,8 @@ async function revisarPerfil(perfil, subs, claves) {
       if (cruzados.length) {
         const n = cruzados[cruzados.length - 1];
         avisos.push({
-          tipo: "premios", titulo: n.emoji + " ¡Ya llegáis a un premio " + n.nombre.toLowerCase() + "!",
-          cuerpo: "Tenéis " + puntos + " pts: ya podéis canjear premios de " + n.coste + ". 🎁",
+          tipo: "premios", titulo: n.emoji + " ¡Ya te llega para un premio " + n.nombre.toLowerCase() + "!",
+          cuerpo: "Tienes " + puntos + " pts: ya puedes canjear premios de " + n.coste + ". 🎁",
           url: "premios.html", ttl: 24 * HORA
         });
       }
@@ -390,7 +399,9 @@ async function revisarPerfil(perfil, subs, claves) {
     for (const a of avisos) {
       const dest = subs.filter((s) => a.para
         ? s.device_id === a.para
-        : s.device_id !== a.excepto && !(s.prefs && s.prefs[a.tipo] === false));
+        : s.device_id !== a.excepto && (SOLO_SI_ACTIVADO.has(a.tipo)
+          ? !!(s.prefs && s.prefs[a.tipo] === true)
+          : !(s.prefs && s.prefs[a.tipo] === false)));
       let ok = 0;
       for (const s of dest) if (await enviarA(s, a, claves)) ok++;
       enviados += ok;

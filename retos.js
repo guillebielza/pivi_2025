@@ -1,8 +1,8 @@
 /* ============================================================
    retos.js — Lista de minijuegos
    - Marcador de puntos.
-   - En finde: qué retos ya se han jugado (entre los dos, se
-     sincroniza) y cuántos puntos dio cada uno, más un resumen.
+   - En finde: qué retos ya se han jugado (desde cualquier
+     móvil, se sincroniza) y cuántos puntos dio cada uno, más un resumen.
    - Orden de la lista: cambia cada semana (ordenarRetos, en
      retos.html); en finde, los pendientes primero.
    ============================================================ */
