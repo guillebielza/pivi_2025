@@ -350,6 +350,18 @@ if (redeemCodeBtn) redeemCodeBtn.onclick = redeemCode;
 if (codeInput) {
   codeInput.addEventListener("keydown", e => { if (e.key === "Enter") redeemCode(); });
   codeInput.addEventListener("input", () => { if (codeHint && codeHint.classList.contains("error")) codeMessage(""); });
+
+  // El teclado solo se abre si tocas el campo (o «Canjear», o usas el teclado).
+  // En el iPhone el campo cogía el foco solo al entrar en Inicio: si pasa, se suelta.
+  let codeTouchedAt = -Infinity;
+  const codeTouched = () => { codeTouchedAt = performance.now(); };
+  const codeRow = codeInput.closest(".code-row") || codeInput;
+  ["pointerdown", "pointerup", "touchstart", "touchend", "click"].forEach(ev =>
+    codeRow.addEventListener(ev, codeTouched, { capture: true, passive: true }));
+  document.addEventListener("keydown", codeTouched, true);
+  codeInput.addEventListener("focus", () => {
+    if (performance.now() - codeTouchedAt > 1000) codeInput.blur();
+  });
 }
 
 /* ================== INIT ================== */
