@@ -148,9 +148,10 @@
     _rem(SNAP_KEY);
   }
   function disableDev() {
+    if (hoja && hoja.sucia && !window.confirm("Hay cambios sin guardar. ¿Salir y perderlos?")) return;
     restoreRealSnapshot();
     _rem(FLAG);
-    location.reload();
+    reloadPage(false);
   }
 
   function devPin() { return (window.PIVI_CONFIG && PIVI_CONFIG.devPin) || DEV_PIN; }
@@ -170,11 +171,7 @@
     tapTimer = setTimeout(function () { taps = 0; }, TAP_WINDOW_MS);
     if (taps >= TAPS_NEEDED) { taps = 0; if (window.PIVI_DEV) openMenuOrExit(); else promptPin(); }
   }
-  function openMenuOrExit() {
-    // si ya está en dev, los 5 toques hacen scroll al panel
-    var p = document.getElementById("piviDevBar");
-    if (p) p.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
+  function openMenuOrExit() { openPanel(); } // si ya está en dev, los 5 toques abren el panel
 
   // Sobre el nombre "Pivi" de la cabecera (ya no hay logo 🎁), y solo en la
   // portada: en el resto de páginas "Pivi" es el enlace a Inicio de siempre
@@ -189,6 +186,11 @@
   /* ============================================================
      Barra de herramientas (solo en DEV)
      ============================================================ */
+  // En los juegos, si el reto está libre se mira al cargar la página
+  function rulesChanged() {
+    if (document.body.classList.contains("has-tabbar")) refreshGame();
+    else reloadPage(true);
+  }
   function refreshGame() {
     if (typeof window.renderRewards === "function") { try { window.renderRewards(); } catch (e) {} }
     if (typeof window.updateWheelUI === "function") { try { window.updateWheelUI(); } catch (e) {} }
@@ -208,53 +210,64 @@
     setPointsDev(cur + d);
   }
 
-  function resetLocks() {
-    var toRemove = [];
+  // Recargar dejando el panel 🛠 abierto otra vez (solo esta vez: al cambiar
+  // de página empieza plegado, para no tapar el juego)
+  var REOPEN = "pivi_dev_reabrir";
+  var recargando = false;
+  function reloadPage(reopen) {
+    try { if (reopen) sessionStorage.setItem(REOPEN, "1"); else sessionStorage.removeItem(REOPEN); } catch (e) {}
+    recargando = true;
+    location.reload();
+  }
+  function sandboxKeys(pref) {
+    var out = [];
     for (var i = 0; i < localStorage.length; i++) {
       var k = localStorage.key(i);
-      if (k && (k.indexOf(SBX + "wheel_spin_") === 0 || k.indexOf(SBX + "weekend_") === 0)) toRemove.push(k);
+      if (k && k.indexOf(SBX + (pref || "")) === 0) out.push(k);
     }
-    toRemove.forEach(function (k) { _rem(k); });
-    location.reload();
+    return out;
+  }
+  function devToast(t) { if (window.PiviCore && PiviCore.toast) PiviCore.toast(t, 2200); }
+
+  function resetLocks() {
+    sandboxKeys("wheel_spin_").concat(sandboxKeys("weekend_")).forEach(_rem);
+    reloadPage(true);
   }
   function wipeSandbox() {
-    if (!window.confirm("¿Borrar TODO el sandbox de pruebas? (no afecta a tus datos reales)")) return;
-    var toRemove = [];
-    for (var i = 0; i < localStorage.length; i++) {
-      var k = localStorage.key(i);
-      if (k && k.indexOf(SBX) === 0) toRemove.push(k);
-    }
-    toRemove.forEach(function (k) { _rem(k); });
-    location.reload();
+    if (!window.confirm("¿Borrar TODO lo de prueba? (no afecta a los datos reales)")) return;
+    sandboxKeys().forEach(_rem);
+    reloadPage(true);
   }
   function reseedFromReal() {
-    if (!window.confirm("¿Recopiar tus datos REALES al sandbox? (sobrescribe el sandbox)")) return;
-    for (var i = 0; i < localStorage.length; i++) {
-      var k = localStorage.key(i);
-      if (isGameKey(k)) _set(SBX + k, _get(k));
-    }
-    location.reload();
+    if (!window.confirm("¿Volver a copiar los datos REALES a las pruebas? (se borra lo que hayas hecho en pruebas)")) return;
+    sandboxKeys().forEach(_rem); // si no, se quedaba mezclado lo viejo de pruebas
+    realKeys().forEach(function (k) { _set(SBX + k, _get(k)); });
+    reloadPage(true);
   }
 
   function clearRedeemed() {
     localStorage.setItem("redeemedRewards", "[]");
+    localStorage.setItem("pivi_canjes", "[]"); // y sus recuerdos de prueba
     refreshGame();
+    try { window.dispatchEvent(new CustomEvent("pivi:canjes")); } catch (e) {}
+    devToast("🎁 Todos los premios se pueden volver a canjear (en pruebas)");
   }
   function clearUsedCodes() {
     localStorage.setItem("usedCodes", "[]");
     refreshGame();
+    devToast("🏷️ Los códigos se pueden volver a usar (en pruebas)");
   }
 
   function setSimDay(weekday) {
     // weekday: 0=Dom..6=Sáb, o null para real.
     // Semana de lunes a domingo: "Dom" es el domingo que sigue al sábado
     // (antes saltaba al domingo ANTERIOR y sáb/dom caían en findes distintos).
-    if (weekday == null) { _rem(DATE_KEY); location.reload(); return; }
+    if (weekday == null) { _rem(DATE_KEY); reloadPage(true); return; }
     var d = new Date();
     var diff = ((weekday + 6) % 7) - ((d.getDay() + 6) % 7);
     d.setDate(d.getDate() + diff);
     _set(DATE_KEY, d.toISOString());
-    location.reload();
+    reloadPage(true);
   }
 
   // «🎉 Celebrar»: cada toque enseña una celebración distinta (solo efectos, no toca puntos)
@@ -277,14 +290,7 @@
     if (!document.getElementById("piviDevStyle")) {
       var st = document.createElement("style");
       st.id = "piviDevStyle";
-      st.textContent =
-        "html.pivi-dev .points-chip{background:repeating-linear-gradient(45deg,#ffd166 0 9px,#f4a261 9px 18px);color:#2a1016}" +
-        "#piviDevRibbon{position:absolute;left:0;right:0;top:100%;display:flex;align-items:center;justify-content:center;gap:8px;" +
-        "padding:5px 10px;background:repeating-linear-gradient(45deg,#2a1f12 0 12px,#33261a 12px 24px);color:#ffd166;" +
-        "font:800 12px/1.2 system-ui,sans-serif;letter-spacing:.2px;text-align:center;box-shadow:0 4px 10px rgba(0,0,0,.18)}" +
-        "#piviDevRibbon span{color:#ffe9e2;font-weight:700}" +
-        "#piviDevRibbon button{border:none;border-radius:999px;padding:4px 10px;background:#ffd166;color:#2a1016;font:800 11.5px system-ui;cursor:pointer}" +
-        "html.pivi-dev .page{padding-top:calc(14px + 30px)}";
+      st.textContent = CSS;
       document.head.appendChild(st);
     }
     // ⭐ -> 🛠 en el marcador: son puntos de PRUEBA
@@ -298,7 +304,12 @@
       var r = document.createElement("div");
       r.id = "piviDevRibbon";
       r.setAttribute("role", "status");
-      r.innerHTML = "🛠 MODO PRUEBAS <span>· nada de esto cuenta de verdad</span>";
+      r.innerHTML = "<b>🛠 MODO PRUEBAS</b><span>· nada de esto cuenta de verdad</span>";
+      var a = document.createElement("button");
+      a.type = "button";
+      a.textContent = "Panel";
+      a.addEventListener("click", openPanel);
+      r.appendChild(a);
       var b = document.createElement("button");
       b.type = "button";
       b.textContent = "Salir";
@@ -311,7 +322,7 @@
   function toggleBypass(on) {
     window.PIVI_DEV_BYPASS = on;
     _set(BYPASS_KEY, on ? "1" : "0");
-    refreshGame();
+    rulesChanged();
   }
   function toggleForce(on) {
     window.PIVI_DEV_FORCE_AVAILABLE = on;
@@ -319,95 +330,232 @@
     refreshGame();
   }
 
-  function buildBar() {
-    if (document.getElementById("piviDevBar")) return;
+  /* ============================================================
+     HOJA: la ventana de todo el modo Dev (panel, premios y códigos)
+     ------------------------------------------------------------
+     En el móvil ocupa la pantalla entera, con la cabecera siempre a la
+     vista (cerrar a la izquierda, guardar a la derecha):
+     - la página de detrás se queda quieta y la hoja se ajusta al hueco
+       que deja el teclado (PiviCore.lockPage);
+     - todos los campos van a 16px o más: por debajo, el iPhone hace zoom
+       al tocarlos y luego no hay quien vuelva;
+     - el gesto de "atrás" cierra la hoja en vez de salir de la página, y
+       si hay cambios sin guardar, pregunta.
+     Solo hay una abierta: abrir otra sustituye a la anterior.
+     ============================================================ */
+  var hoja = null, saliendo = false;
+  function esMovil() { return !!(window.matchMedia && matchMedia("(max-width: 760px)").matches); }
+  function conEntrada() { return !!(history.state && history.state.piviHoja); }
+  // una entrada más en el historial, para que "atrás" cierre la hoja. "manual":
+  // al volver, el navegador no mueve la página (ya la deja en su sitio lockPage)
+  function ponEntrada() {
+    if (conEntrada()) return;
+    try { history.scrollRestoration = "manual"; history.pushState({ piviHoja: 1 }, ""); } catch (e) {}
+  }
 
-    // Lanzador flotante: el panel arranca PLEGADO
+  // o: { id, titulo, baja (panel que no llena la pantalla), accion: {id, texto, alTocar}, alCerrar }
+  function abrirHoja(o) {
+    if (hoja) { if (!puedeCerrar()) return null; quitarHoja(); }
+    var ov = document.createElement("div");
+    ov.id = o.id;
+    ov.className = "pd-ov " + (o.baja ? "pd-baja" : "pd-llena");
+    ov.innerHTML = '<section class="pd-hoja" role="dialog" aria-modal="true">' +
+      '<header class="pd-cab"><button type="button" class="pd-btn pd-cerrar">Cerrar</button><b class="pd-tit"></b></header>' +
+      '<div class="pd-cuerpo"></div></section>';
+    ov.querySelector(".pd-hoja").setAttribute("aria-label", o.titulo);
+    ov.querySelector(".pd-tit").textContent = o.titulo;
+    var accion = null;
+    if (o.accion) {
+      accion = document.createElement("button");
+      accion.type = "button"; accion.id = o.accion.id; accion.className = "pd-btn " + (o.accion.clase || "pd-ok");
+      accion.textContent = o.accion.texto;
+      accion.addEventListener("click", o.accion.alTocar);
+      ov.querySelector(".pd-cab").appendChild(accion);
+    }
+    ov.querySelector(".pd-cerrar").addEventListener("click", function () { cerrarHoja(false); });
+    ov.addEventListener("click", function (e) { if (e.target === ov) cerrarHoja(false); });
+    document.body.appendChild(ov);
+    // el panel, en el ordenador, es una tarjeta en la esquina: deja usar la página
+    var suelta = !!o.baja && !esMovil();
+    hoja = {
+      el: ov, cuerpo: ov.querySelector(".pd-cuerpo"), accion: accion, sucia: false, alCerrar: o.alCerrar,
+      soltar: (!suelta && window.PiviCore && PiviCore.lockPage) ? PiviCore.lockPage(ov) : null,
+      cerrar: function (forzar) { return cerrarHoja(forzar); }
+    };
+    if (!suelta && !saliendo) ponEntrada();
+    return hoja;
+  }
+  function puedeCerrar() {
+    return !hoja || !hoja.sucia || window.confirm("Hay cambios sin guardar. ¿Cerrar y perderlos?");
+  }
+  function quitarHoja() {
+    var h = hoja;
+    hoja = null;
+    if (document.activeElement && h.el.contains(document.activeElement)) document.activeElement.blur(); // cierra el teclado
+    h.el.remove();
+    if (h.soltar) h.soltar();
+    if (h.alCerrar) h.alCerrar();
+  }
+  function cerrarHoja(forzar) {
+    if (!hoja) return true;
+    if (!forzar && !puedeCerrar()) return false;
+    quitarHoja();
+    if (conEntrada()) { saliendo = true; history.back(); setTimeout(function () { saliendo = false; }, 500); }
+    return true;
+  }
+  window.addEventListener("popstate", function () {
+    var pedida = saliendo; // la vuelta la hemos pedido nosotros al cerrar
+    saliendo = false;
+    if (conEntrada()) return;
+    if (hoja && hoja.soltar) {
+      if (pedida || !puedeCerrar()) { ponEntrada(); return; } // se ha abierto otra, o no quiere perder los cambios
+      quitarHoja();
+    }
+    try { history.scrollRestoration = "auto"; } catch (e) {}
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && hoja) cerrarHoja(false); });
+  window.addEventListener("beforeunload", function (e) {
+    if (hoja && hoja.sucia && !recargando) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  /* ---------- estilos de todo el modo Dev ---------- */
+  var CSS =
+    // aviso en la cabecera de todas las páginas
+    "html.pivi-dev{scroll-padding-top:calc(112px + var(--safe-top))}" +
+    "html.pivi-dev .points-chip{background:repeating-linear-gradient(45deg,#ffd166 0 9px,#f4a261 9px 18px);color:#2a1016}" +
+    "html.pivi-dev .page{padding-top:calc(14px + 36px)}" +
+    "#piviDevRibbon{position:absolute;left:0;right:0;top:100%;display:flex;align-items:center;justify-content:center;gap:8px;min-height:36px;" +
+      "padding:2px 10px;background:repeating-linear-gradient(45deg,#2a1f12 0 12px,#33261a 12px 24px);color:#ffd166;" +
+      "font:800 12px/1.2 system-ui,sans-serif;letter-spacing:.2px;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,.18)}" +
+    "#piviDevRibbon span{color:#ffe9e2;font-weight:700}" +
+    "#piviDevRibbon button{border:none;border-radius:999px;min-height:30px;padding:0 13px;background:#ffd166;color:#2a1016;font:800 12.5px system-ui;cursor:pointer}" +
+    "#piviDevFab{position:fixed;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(12px + var(--bottom-ui,0px));z-index:2000;width:46px;height:46px;" +
+      "border-radius:50%;border:1px solid #4a3645;background:#1c1622;color:#ffe9e2;font-size:20px;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.45);display:grid;place-items:center}" +
+    // el botón flotante tapaba premios y tableros: se usa «Panel», en la cinta. Solo
+    // sale con la ventana de inicio de un juego abierta, que deja la cinta detrás
+    "body:not(:has(.start-overlay:not(.hidden))) #piviDevFab{display:none}" +
+    "@media (max-width:760px){#piviDevRibbon span{display:none}#piviDevRibbon b{margin-right:auto}}" +
+    // con una ventana abierta, los avisos y el confeti van por encima
+    "html.pivi-dev .fx-canvas{z-index:3100}html.pivi-dev .fx-pop{z-index:3100!important}" +
+    "html.pivi-dev:has(.pd-ov) .toast{z-index:3200;bottom:auto;top:calc(70px + var(--safe-top,0px))}" +
+    // la hoja
+    ".pd-ov{position:fixed;left:0;right:0;top:0;height:100%;z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.6);overscroll-behavior:contain}" +
+    ".pd-ov,.pd-ov *{touch-action:manipulation}" + // sin zoom al tocar dos veces
+    ".pd-ov *{box-sizing:border-box}" +
+    ".pd-hoja{display:flex;flex-direction:column;width:min(640px,100%);height:min(900px,100%);overflow:hidden;background:#1c1622;color:#ffe9e2;border:1px solid #4a3645;border-radius:18px;font:600 14px/1.4 system-ui,sans-serif}" +
+    ".pd-cab{flex:none;display:flex;align-items:center;gap:10px;padding:10px 12px;background:#191320;border-bottom:1px solid #3c2e39}" +
+    ".pd-tit{flex:1;min-width:0;font-size:16px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+    ".pd-cuerpo{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:14px 14px calc(22px + env(safe-area-inset-bottom,0px))}" +
+    ".pd-baja .pd-hoja{width:340px;height:auto;max-height:100%}" +
+    // botones y campos: al menos 44px de alto y 16px de letra
+    ".pd-btn{appearance:none;border:none;border-radius:11px;min-height:44px;padding:8px 14px;font:700 14px/1.25 system-ui,sans-serif;cursor:pointer;background:#322530;color:#ffe9e2}" +
+    ".pd-btn:active{filter:brightness(1.25)}.pd-btn:focus-visible{outline:2px solid #ffb4a2;outline-offset:2px}" +
+    ".pd-btn:disabled{opacity:.55;cursor:default}" +
+    ".pd-ok{background:#8ac926;color:#0f2a0a}.pd-ok:disabled{background:#322530;color:#ffe9e2}" +
+    ".pd-rosa{background:#ffc8dd;color:#3a1f25}.pd-azul{background:#a0c4ff;color:#0d1b33}.pd-rojo{background:#ff7d8c;color:#2a1016}" +
+    ".pd-btn.on{background:#ff8598;color:#2a1016}" +
+    ".pd-ancho{width:100%}" +
+    ".pd-in{display:block;width:100%;min-width:0;min-height:44px;margin:0;padding:9px 11px;border-radius:11px;border:1px solid #4a3645;background:#251d24;color:#fff;font:600 16px/1.35 system-ui,sans-serif;-webkit-appearance:none;appearance:none}" +
+    ".pd-in:focus{outline:none;border-color:#ff8598;box-shadow:0 0 0 2px rgba(255,133,152,.35)}" +
+    ".pd-in::placeholder{color:#8d7683;font-weight:500}" +
+    ".pd-in.mal{border-color:#ff7d8c;background:#3a1f25}" +
+    "textarea.pd-in{min-height:120px;resize:vertical;font-weight:500}" +
+    ".pd-in[type=number]{-moz-appearance:textfield}.pd-in[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}" +
+    ".pd-num{text-align:center;padding-left:4px;padding-right:4px}" +
+    ".pd-sec{margin:20px 0 8px;color:#c3a7b3;font-weight:800;font-size:13px;letter-spacing:.2px}.pd-sec:first-child{margin-top:0}" +
+    ".pd-sec b{color:#ffb4a2}" +
+    ".pd-nota{margin:6px 0 0;font-size:12.5px;font-weight:600;color:#c3a7b3}" +
+    ".pd-aviso{margin:0 0 16px;padding:10px 12px;border-radius:12px;background:#3a1f25;color:#ffc8dd;font-weight:700;font-size:13px}" +
+    ".pd-aviso.ok{background:#251d24;color:#caffbf}" +
+    ".pd-fila{display:flex;gap:8px;align-items:center}.pd-fila>.pd-btn,.pd-fila>.pd-in{flex:1 1 0}.pd-fila+.pd-fila{margin-top:8px}" +
+    ".pd-rej{display:grid;gap:8px}.pd-c2{grid-template-columns:repeat(2,minmax(0,1fr))}.pd-c3{grid-template-columns:repeat(3,minmax(0,1fr))}.pd-c4{grid-template-columns:repeat(4,minmax(0,1fr))}" +
+    ".pd-rej .pd-btn{padding-left:6px;padding-right:6px}" +
+    ".pd-check{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}" +
+    ".pd-check input{flex:none;width:22px;height:22px;margin:0;accent-color:#ff8598}" +
+    ".pd-cod{display:grid;grid-template-columns:minmax(0,1fr) 68px 44px;gap:8px;margin-bottom:8px}" +
+    "@media (max-width:760px){" +
+      ".pd-ov{align-items:stretch;padding:0}" +
+      ".pd-hoja,.pd-baja .pd-hoja{width:100%}" +
+      ".pd-llena .pd-hoja{height:100%;border:0;border-radius:0}" +
+      ".pd-llena .pd-cab{padding-top:calc(8px + env(safe-area-inset-top,0px));padding-bottom:8px}" +
+      // el panel deja ver arriba el marcador de puntos
+      ".pd-baja{align-items:flex-end;padding-top:calc(112px + env(safe-area-inset-top,0px));background:rgba(0,0,0,.35)}" +
+      ".pd-baja .pd-hoja{border-width:1px 0 0;border-radius:20px 20px 0 0}" +
+      // con la página parada, la cabecera se queda donde estaba
+      "html.pivi-dev.page-locked .app-header{position:relative;top:var(--lock-y,0px)}" +
+    "}" +
+    "@media (min-width:761px){.pd-baja{align-items:flex-end;justify-content:flex-start;background:none;pointer-events:none}.pd-baja .pd-hoja{pointer-events:auto;box-shadow:0 14px 40px rgba(0,0,0,.5)}}";
+
+  /* ---------- panel 🛠 ---------- */
+  function buildFab() {
+    if (document.getElementById("piviDevFab")) return;
     var fab = document.createElement("button");
     fab.id = "piviDevFab";
     fab.type = "button";
     fab.textContent = "🛠";
     fab.title = "Abrir panel Dev";
-    fab.style.cssText = [
-      "position:fixed", "left:max(12px, env(safe-area-inset-left, 0px))", "bottom:calc(12px + var(--bottom-ui, 0px))", "z-index:2000",
-      "width:46px", "height:46px", "border-radius:50%", "border:1px solid #4a3645",
-      "background:#1c1622", "color:#ffe9e2", "font-size:20px", "cursor:pointer",
-      "box-shadow:0 10px 28px rgba(0,0,0,.45)", "display:grid", "place-items:center"
-    ].join(";");
+    fab.setAttribute("aria-label", "Abrir panel Dev");
+    fab.addEventListener("click", openPanel);
     document.body.appendChild(fab);
+  }
 
-    var bar = document.createElement("div");
-    bar.id = "piviDevBar";
-    bar.innerHTML = ""; // se rellena abajo
-    bar.style.cssText = [
-      "position:fixed", "left:max(12px, env(safe-area-inset-left, 0px))", "bottom:calc(12px + var(--bottom-ui, 0px))", "z-index:2001",
-      "width:280px", "max-width:calc(100vw - 24px)", "max-height:calc(100dvh - 120px)", "overflow:auto",
-      "background:#1c1622", "color:#ffe9e2", "border:1px solid #4a3645",
-      "border-radius:16px", "padding:14px", "box-shadow:0 14px 40px rgba(0,0,0,.5)",
-      "font:600 12.5px/1.4 system-ui, sans-serif", "display:none"
-    ].join(";");
+  function openPanel() {
+    if (document.getElementById("piviDevBar")) return;
+    var h = abrirHoja({ id: "piviDevBar", titulo: "🛠 Modo Dev", baja: true, accion: { id: "devSalir", texto: "Salir", clase: "pd-rojo", alTocar: disableDev } });
+    if (!h) return;
 
     var simIso = _get(DATE_KEY);
-    var simLabel = simIso ? new Date(simIso).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "short" }) : "Real (hoy)";
+    var sim = simIso ? new Date(simIso) : null;
+    if (sim && isNaN(sim.getTime())) sim = null;
+    var simLabel = sim ? sim.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "short" }) : "hoy de verdad";
 
-    bar.innerHTML =
-      '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">' +
-        '<b style="font-size:14px">🛠 PIVI DEV</b>' +
-        '<span style="flex:1"></span>' +
-        '<button data-act="min" title="Plegar" style="' + btnCss() + '">▾</button>' +
-        '<button data-act="exit" style="' + btnCss("#ff7d8c", "#2a1016") + '">Salir</button>' +
-      '</div>' +
-      '<div style="margin:-2px 0 10px;padding:7px 9px;border-radius:9px;background:#251d24;color:#caffbf;font-weight:700">' +
-        '🔒 Puntos reales: <b>' + (Number(_get("points")) || 0) + '</b> · no se tocan mientras estés aquí' +
+    h.cuerpo.innerHTML =
+      section("De verdad (en todos los móviles)") +
+      '<div class="pd-rej">' +
+        act("gestor", "🎁 Gestor de premios", "pd-rosa") +
+        act("content", "📦 Códigos, ruleta y PIN", "pd-azul") +
       '</div>' +
 
-      section("Puntos de prueba") +
-      '<div style="display:flex;gap:6px;margin-bottom:8px">' +
-        '<input id="devPts" type="number" placeholder="puntos" style="flex:1;min-width:0;padding:7px;border-radius:9px;border:1px solid #4a3645;background:#251d24;color:#fff">' +
-        '<button data-act="setpts" style="' + btnCss("#ff8598", "#2a1016") + '">Fijar</button>' +
+      section('Puntos de prueba: <b id="devPtsAhora"></b>') +
+      '<div class="pd-fila">' +
+        '<input id="devPts" class="pd-in" type="number" inputmode="numeric" min="0" placeholder="Poner a…" aria-label="Puntos de prueba">' +
+        act("setpts", "Fijar", "on") +
       '</div>' +
-      '<div style="display:flex;gap:6px;margin-bottom:10px">' +
-        '<button data-act="p10" style="' + btnCss() + '">+10</button>' +
-        '<button data-act="m10" style="' + btnCss() + '">−10</button>' +
-        '<button data-act="p100" style="' + btnCss() + '">+100</button>' +
-      '</div>' +
+      '<div class="pd-fila">' + act("m10", "−10") + act("p10", "+10") + act("p100", "+100") + '</div>' +
+      '<p class="pd-nota">🔒 Puntos reales: <b>' + (Number(_get("points")) || 0) + '</b>. No se tocan mientras estés aquí.</p>' +
 
       section("Reglas") +
-      check("devBypass", "Saltar reglas (ruleta/retos libres)", window.PIVI_DEV_BYPASS) +
-      check("devForce", "Todas las recompensas disponibles", window.PIVI_DEV_FORCE_AVAILABLE) +
+      check("devBypass", "Saltar reglas (ruleta y retos libres)", window.PIVI_DEV_BYPASS) +
+      check("devForce", "Todos los premios disponibles", window.PIVI_DEV_FORCE_AVAILABLE) +
 
-      section("Día simulado: <span style='color:#ffb4a2'>" + simLabel + "</span>") +
-      '<div id="devDays" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px">' +
-        dayBtn("Lun", 1) + dayBtn("Mar", 2) + dayBtn("Mié", 3) + dayBtn("Jue", 4) +
-        dayBtn("Vie", 5) + dayBtn("Sáb", 6) + dayBtn("Dom", 0) +
-        '<button data-day="real" style="' + btnCss("#caffbf", "#103018") + '">Real</button>' +
+      section("Día simulado: <b>" + simLabel + "</b>") +
+      '<div class="pd-rej pd-c4">' +
+        [["Lun", 1], ["Mar", 2], ["Mié", 3], ["Jue", 4], ["Vie", 5], ["Sáb", 6], ["Dom", 0]].map(function (d) {
+          return dayBtn(d[0], d[1], !!sim && sim.getDay() === d[1]);
+        }).join("") + dayBtn("Hoy", "real", !sim) +
       '</div>' +
 
-      section("Recompensas / efectos") +
-      '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">' +
-        '<button data-act="clearRedeemed" style="' + btnCss() + '">Vaciar canjeadas</button>' +
-        '<button data-act="celebrate" style="' + btnCss("#ffd6a5", "#3a2a10") + '">🎉 Celebrar</button>' +
+      section("Datos de prueba") +
+      '<div class="pd-rej pd-c2">' +
+        act("clearRedeemed", "Vaciar canjeados") + act("clearCodes", "Reusar códigos") +
+        act("resetLocks", "Repetir ruleta y retos") + act("celebrate", "🎉 Celebrar") +
+        act("reseed", "Copiar los reales") + act("wipe", "Borrar pruebas", "pd-rojo") +
       '</div>' +
+      '<p class="pd-nota">Lo que hagas en modo Dev no cuenta: solo «Gestor de premios» y «Códigos, ruleta y PIN» cambian cosas de verdad.</p>';
+    pintarPuntos();
 
-      section("Contenido REAL (todos los móviles)") +
-      '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">' +
-        '<button data-act="gestor" style="' + btnCss("#ffc8dd", "#3a1f25") + '">🎁 Gestor de premios</button>' +
-        '<button data-act="content" style="' + btnCss("#a0c4ff", "#0d1b33") + '">📦 Códigos / ruleta / PIN</button>' +
-      '</div>' +
-
-      section("Sandbox") +
-      '<div style="display:flex;flex-wrap:wrap;gap:6px">' +
-        '<button data-act="resetLocks" style="' + btnCss() + '">Reset candados</button>' +
-        '<button data-act="reseed" style="' + btnCss() + '">Recopiar real</button>' +
-        '<button data-act="clearCodes" style="' + btnCss() + '">Reusar códigos</button>' +
-        '<button data-act="wipe" style="' + btnCss("#ff7d8c", "#2a1016") + '">Limpiar todo</button>' +
-      '</div>' +
-      '<div style="margin-top:10px;opacity:.7;font-weight:600">Sandbox aislado · sync en pausa · tus puntos, canjes y retos reales están a salvo. Solo «🎁 Premios» y «📦 Contenido» escriben en la nube real.</div>';
-
-    document.body.appendChild(bar);
-
-    // listeners
-    bar.addEventListener("click", function (e) {
+    var ACCIONES = {
+      content: openContentEditor, gestor: openGestor, setpts: fijar,
+      p10: function () { addPointsDev(10); }, m10: function () { addPointsDev(-10); }, p100: function () { addPointsDev(100); },
+      clearRedeemed: clearRedeemed, clearCodes: clearUsedCodes, celebrate: previewCelebration,
+      resetLocks: resetLocks, reseed: reseedFromReal, wipe: wipeSandbox
+    };
+    function fijar() {
+      var i = document.getElementById("devPts");
+      if (i.value.trim() === "") { i.focus(); return; }
+      setPointsDev(i.value); i.value = ""; i.blur();
+    }
+    h.cuerpo.addEventListener("click", function (e) {
       var b = e.target.closest("[data-act],[data-day]");
       if (!b) return;
       if (b.hasAttribute("data-day")) {
@@ -415,46 +563,25 @@
         setSimDay(dv === "real" ? null : Number(dv));
         return;
       }
-      var act = b.getAttribute("data-act");
-      if (act === "min") setOpen(false);
-      else if (act === "content") openContentEditor();
-      else if (act === "gestor") { setOpen(false); openGestor(); }
-      else if (act === "exit") disableDev();
-      else if (act === "setpts") setPointsDev(document.getElementById("devPts").value);
-      else if (act === "p10") addPointsDev(10);
-      else if (act === "m10") addPointsDev(-10);
-      else if (act === "p100") addPointsDev(100);
-      else if (act === "clearRedeemed") clearRedeemed();
-      else if (act === "clearCodes") clearUsedCodes();
-      else if (act === "celebrate") previewCelebration();
-      else if (act === "resetLocks") resetLocks();
-      else if (act === "reseed") reseedFromReal();
-      else if (act === "wipe") wipeSandbox();
+      ACCIONES[b.getAttribute("data-act")]();
+      pintarPuntos();
     });
-    bar.addEventListener("change", function (e) {
+    h.cuerpo.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.id === "devPts") { fijar(); pintarPuntos(); } });
+    h.cuerpo.addEventListener("change", function (e) {
       if (e.target.id === "devBypass") toggleBypass(e.target.checked);
       else if (e.target.id === "devForce") toggleForce(e.target.checked);
     });
-
-    // plegar / desplegar (recuerda el estado; arranca plegado)
-    function setOpen(o) {
-      bar.style.display = o ? "block" : "none";
-      fab.style.display = o ? "none" : "grid";
-      _set("pivi_dev_open", o ? "1" : "0");
-    }
-    fab.addEventListener("click", function () { setOpen(true); });
-    setOpen(_get("pivi_dev_open") === "1");
+  }
+  function pintarPuntos() {
+    var el = document.getElementById("devPtsAhora");
+    if (el) el.textContent = String(Number(localStorage.getItem("points")) || 0);
   }
 
-  function section(t) { return '<div style="margin:6px 0 7px;color:#b094a0;font-weight:800;text-transform:uppercase;font-size:10.5px;letter-spacing:.4px">' + t + '</div>'; }
-  function btnCss(bg, fg) {
-    return "border:none;border-radius:9px;padding:7px 10px;font:700 12px system-ui;cursor:pointer;" +
-      "background:" + (bg || "#322530") + ";color:" + (fg || "#ffe9e2") + ";";
-  }
-  function dayBtn(label, n) { return '<button data-day="' + n + '" style="' + btnCss() + '">' + label + '</button>'; }
+  function section(t) { return '<div class="pd-sec">' + t + '</div>'; }
+  function act(name, label, cls) { return '<button type="button" class="pd-btn ' + (cls || "") + '" data-act="' + name + '">' + label + '</button>'; }
+  function dayBtn(label, n, on) { return '<button type="button" class="pd-btn' + (on ? " on" : "") + '" data-day="' + n + '">' + label + '</button>'; }
   function check(id, label, on) {
-    return '<label style="display:flex;align-items:center;gap:8px;margin-bottom:7px;cursor:pointer">' +
-      '<input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + '> ' + label + '</label>';
+    return '<label class="pd-check"><input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + '><span>' + label + '</span></label>';
   }
 
   /* ============================================================
@@ -468,110 +595,136 @@
       document.head.appendChild(sc);
     });
   }
+  var abriendo = false;
   function openGestor() {
     if (window.PiviGestor) { PiviGestor.open(); return; }
-    (window.PiviPremios ? Promise.resolve() : loadScript("pivi-premios.js?v=2"))
-      .then(function () { return loadScript("pivi-gestor.js?v=2"); })
+    if (abriendo) return; // dos toques seguidos: se carga una sola vez
+    abriendo = true;
+    (window.PiviPremios ? Promise.resolve() : loadScript("pivi-premios.js?v=3"))
+      .then(function () { return loadScript("pivi-gestor.js?v=3"); })
       .then(function () { if (window.PiviGestor) PiviGestor.open(); })
-      .catch(function (e) { window.alert("No se ha podido abrir el gestor de premios: " + e.message); });
+      .catch(function (e) { window.alert("No se ha podido abrir el gestor de premios: " + e.message); })
+      .then(function () { abriendo = false; });
   }
 
   /* ============================================================
-     Editor de Contenido (códigos / ruleta / PIN)
-     Lee de PIVI_CONFIG y guarda en la nube (pivi_content) vía PiviContent.
+     Editor de códigos, ruleta y PIN
+     Lee la nube al abrirse y guarda en ella (pivi_content) vía PiviContent.
      ============================================================ */
   function openContentEditor() {
-    if (document.getElementById("piviContentEditor")) return;
-    var cur = (window.PiviContent && PiviContent.current()) || { codigos: {}, ruleta: [], devPin: "", recompensasOverride: {} };
-    var codigosText = Object.keys(cur.codigos || {}).map(function (k) { return k + "=" + cur.codigos[k]; }).join("\n");
-    var ruletaText = (cur.ruleta || []).join(", ");
+    if (document.getElementById("piviContentEditor") || !window.PiviContent) return;
+    var hasCloud = !!PiviContent.hasCloud, guardando = false;
+    var h = abrirHoja({ id: "piviContentEditor", titulo: "📦 Códigos", accion: { id: "ceSave", texto: "Guardar", alTocar: guardar } });
+    if (!h) return;
+    h.accion.disabled = true;
 
-    var inp = "width:100%;box-sizing:border-box;background:#251d24;color:#fff;border:1px solid #4a3645;border-radius:9px;padding:8px;margin-bottom:6px;font:600 13px system-ui;";
-    var ta = function (h) { return inp + "min-height:" + h + "px;font-family:ui-monospace,Consolas,monospace;font-size:12px;"; };
-    var lbl = function (t) { return '<div style="margin:10px 0 4px;color:#b094a0;font-weight:800;font-size:11px">' + t + '</div>'; };
-
-    var hasCloud = !!(window.PiviContent && PiviContent.hasCloud);
-    var cloudNote = hasCloud
-      ? "💾 Se guardará en la nube y aparecerá en todos los dispositivos al instante."
-      : "⚠️ Sin nube configurada: el cambio solo afecta a esta sesión.";
-    var realWarn = hasCloud
-      ? '<div style="margin:2px 0 8px;padding:8px 10px;border-radius:10px;background:#3a1f25;color:#ffc8dd;font-weight:700">' +
-          '⚠️ Esto NO es el sandbox: cambia el contenido REAL (códigos, ruleta y PIN) en todos los móviles.</div>'
-      : "";
-
-    var ov = document.createElement("div");
-    ov.id = "piviContentEditor";
-    ov.style.cssText = "position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;";
-    ov.innerHTML =
-      '<div style="background:#1c1622;color:#ffe9e2;border:1px solid #4a3645;border-radius:16px;padding:18px;width:min(560px,100%);max-height:88vh;overflow:auto;font:600 13px/1.4 system-ui">' +
-        '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">' +
-          '<b style="font-size:15px">📦 Contenido</b><span style="flex:1"></span>' +
-          '<button id="ceReload" style="' + btnCss() + '">↻ Recargar</button>' +
-          '<button id="ceClose" style="' + btnCss("#ff7d8c", "#2a1016") + '">Cerrar</button>' +
-        '</div>' +
-        realWarn +
-        lbl("🏷️ CÓDIGOS — una línea por código:  CODIGO=puntos") +
-        '<textarea id="ceCodigos" spellcheck="false" style="' + ta(120) + '"></textarea>' +
-        lbl("🎡 RULETA — 8 números separados por comas") +
-        '<input id="ceRuleta" style="' + inp + '">' +
-        lbl("🛠 PIN del modo Dev") +
-        '<input id="cePin" style="' + inp + '">' +
-        '<button id="ceGestor" style="' + btnCss("#ffc8dd", "#3a1f25") + ';width:100%;margin:10px 0">🎁 Los premios se editan en el Gestor de premios</button>' +
-        '<button id="ceSave" style="' + btnCss("#8ac926", "#0f2a0a") + ';width:100%;padding:11px">💾 Guardar</button>' +
-        '<div style="margin-top:8px;opacity:.7;font-size:11px">' + cloudNote + '</div>' +
-      '</div>';
-    document.body.appendChild(ov);
-
-    // rellenar valores sin problemas de escape
-    document.getElementById("ceCodigos").value = codigosText;
-    document.getElementById("ceRuleta").value = ruletaText;
-    document.getElementById("cePin").value = cur.devPin || "";
-
-    function close() { ov.remove(); }
-    ov.addEventListener("click", function (e) { if (e.target === ov) close(); });
-    document.getElementById("ceClose").onclick = close;
-    document.getElementById("ceGestor").onclick = function () { close(); openGestor(); };
-    document.getElementById("ceReload").onclick = function () {
-      if (window.PiviContent && PiviContent.load) PiviContent.load().then(function () { close(); openContentEditor(); });
-    };
-    document.getElementById("ceSave").onclick = function () {
-      var codigos = {};
-      document.getElementById("ceCodigos").value.split(/\n+/).forEach(function (line) {
-        line = line.trim(); if (!line) return;
-        var eq = line.indexOf("=");
-        if (eq > 0) { var k = line.slice(0, eq).trim(); var v = Number(line.slice(eq + 1).trim()); if (k && !isNaN(v)) codigos[k] = v; }
+    function cargar() {
+      h.cuerpo.innerHTML = '<p class="pd-nota">Cargando lo que hay en la nube…</p>';
+      PiviContent.refresh().then(pintar, function (e) {
+        if (hoja !== h) return;
+        h.cuerpo.innerHTML = '<div class="pd-aviso"></div><button type="button" class="pd-btn pd-ancho">↻ Reintentar</button>';
+        h.cuerpo.firstChild.textContent = "No se ha podido leer la nube (" + e.message + "). Sin eso no se puede editar: se podría pisar lo bueno con una copia vieja.";
+        h.cuerpo.lastChild.onclick = cargar;
       });
-      var ruletaRaw = document.getElementById("ceRuleta").value.split(",").map(function (x) { return x.trim(); }).filter(Boolean);
-      var ruleta = ruletaRaw.map(Number);
-      // la rueda tiene 8 colores fijos: 8 números enteros entre 0 y 100
-      var ruletaOk = ruleta.length === 8 && ruleta.every(function (x) { return Number.isInteger(x) && x >= 0 && x <= 100; });
-      if (ruletaRaw.length && !ruletaOk) {
-        window.alert("La ruleta necesita exactamente 8 números enteros (0 a 100) separados por comas. No se ha guardado nada.");
-        return;
+    }
+    function sucio() { h.sucia = true; h.accion.disabled = false; h.accion.textContent = "Guardar"; }
+
+    function filaCodigo(k, v) {
+      var f = document.createElement("div");
+      f.className = "pd-cod";
+      f.innerHTML = '<input class="pd-in ce-k" placeholder="CÓDIGO" aria-label="Código" maxlength="30" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">' +
+        '<input class="pd-in pd-num ce-v" type="number" inputmode="numeric" min="1" placeholder="pts" aria-label="Puntos">' +
+        '<button type="button" class="pd-btn" aria-label="Quitar código" style="padding:0">✕</button>';
+      f.children[0].value = k;
+      f.children[1].value = v;
+      f.children[2].onclick = function () { f.remove(); sucio(); };
+      return f;
+    }
+    function pintar() {
+      if (hoja !== h) return;
+      var cur = PiviContent.current();
+      h.cuerpo.innerHTML =
+        '<div class="pd-aviso' + (hasCloud ? "" : " ok") + '">' + (hasCloud
+          ? "⚠️ Esto es de verdad: al guardar cambia en todos los móviles."
+          : "Sin nube configurada: el cambio solo vale en esta sesión.") + '</div>' +
+        section("🎡 Ruleta: los 8 números") + '<div class="pd-rej pd-c4" id="ceRuleta"></div>' +
+        section("🛠 PIN del modo Dev") + '<input id="cePin" class="pd-in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="PIN del modo Dev">' +
+        section("🏷️ Códigos y puntos que dan") +
+        '<button type="button" class="pd-btn pd-ok pd-ancho" id="ceNuevo" style="margin-bottom:10px">＋ Nuevo código</button><div id="ceCodigos"></div>';
+      var rul = document.getElementById("ceRuleta");
+      for (var i = 0; i < 8; i++) {
+        var n = document.createElement("input");
+        n.className = "pd-in pd-num"; n.type = "number"; n.inputMode = "numeric"; n.min = "0"; n.max = "100";
+        n.setAttribute("aria-label", "Casilla " + (i + 1));
+        n.value = (cur.ruleta || [])[i] == null ? "" : cur.ruleta[i];
+        rul.appendChild(n);
       }
-      var pin = document.getElementById("cePin").value.trim();
-      // solo estos campos: el catálogo de premios lo guarda el gestor (save mezcla con la nube)
-      var content = {
-        codigos: codigos,
-        ruleta: ruleta.length ? ruleta : undefined,
-        devPin: pin || undefined
+      document.getElementById("cePin").value = cur.devPin || "";
+      var lista = document.getElementById("ceCodigos");
+      Object.keys(cur.codigos || {}).forEach(function (k) { lista.appendChild(filaCodigo(k, cur.codigos[k])); });
+      document.getElementById("ceNuevo").onclick = function () {
+        var f = filaCodigo("", "");
+        lista.insertBefore(f, lista.firstChild);
+        f.children[0].focus();
+        sucio();
       };
-      if (!window.PiviContent) { close(); return; }
-      if (PiviContent.hasCloud && !window.confirm("Vas a cambiar el contenido REAL (no el sandbox): códigos, ruleta y PIN en todos los móviles.\n\n¿Guardar?")) return;
-      PiviContent.save(content).then(function () {
-        if (window.PiviCore) PiviCore.toast("📦 Contenido guardado y sincronizado", 2400);
-        close();
+    }
+    h.cuerpo.addEventListener("input", function (e) { e.target.classList.remove("mal"); sucio(); });
+
+    // marca el campo que está mal y lo enseña
+    function falla(campo, msg) {
+      window.alert(msg + "\n\nNo se ha guardado nada.");
+      campo.classList.add("mal");
+      campo.scrollIntoView({ block: "center" });
+    }
+    function entero(campo, min, max) {
+      var n = campo.value.trim() === "" ? NaN : Number(campo.value);
+      return Number.isInteger(n) && n >= min && n <= max ? n : null;
+    }
+    function guardar() {
+      if (guardando || h.accion.disabled) return;
+      var ruleta = [], nums = document.getElementById("ceRuleta").children, i;
+      for (i = 0; i < nums.length; i++) {
+        var x = entero(nums[i], 0, 100);
+        if (x === null) return falla(nums[i], "La casilla " + (i + 1) + " de la ruleta tiene que ser un número entero de 0 a 100.");
+        ruleta.push(x);
+      }
+      var pinEl = document.getElementById("cePin"), pin = pinEl.value.trim();
+      if (!pin) return falla(pinEl, "El PIN no puede quedarse vacío.");
+      var codigos = {}, vistos = {}, filas = document.getElementById("ceCodigos").children;
+      for (i = 0; i < filas.length; i++) {
+        var kEl = filas[i].children[0], vEl = filas[i].children[1], k = kEl.value.trim().toUpperCase();
+        if (!k && !vEl.value.trim()) continue; // fila nueva sin rellenar
+        var norm = k.replace(/[\s-]/g, ""); // así se comparan al canjearlos
+        if (!norm) return falla(kEl, "Falta escribir un código.");
+        if (vistos[norm]) return falla(kEl, "El código " + k + " está repetido.");
+        var v = entero(vEl, 1, 1000);
+        if (v === null) return falla(vEl, "Los puntos de " + k + " tienen que ser un número entero de 1 a 1000.");
+        vistos[norm] = 1; codigos[k] = v;
+      }
+      if (hasCloud && !window.confirm("Vas a cambiar los códigos, la ruleta y el PIN de verdad, en todos los móviles.\n\n¿Guardar?")) return;
+      guardando = true; h.accion.disabled = true; h.accion.textContent = "Guardando…";
+      // solo estos campos: el catálogo de premios lo guarda el gestor (save mezcla con la nube)
+      PiviContent.save({ codigos: codigos, ruleta: ruleta, devPin: pin }).then(function () {
+        h.sucia = false; h.accion.textContent = "✓ Guardado";
+        devToast("📦 Guardado en todos los móviles");
       }).catch(function (err) {
-        if (window.PiviCore) PiviCore.toast("Aplicado local (sin nube): " + err.message, 2800);
-        close();
-      });
-    };
+        if (!hasCloud) { h.sucia = false; h.accion.textContent = "✓ Aplicado"; return; }
+        h.accion.disabled = false; h.accion.textContent = "Guardar";
+        window.alert("No se ha podido guardar: " + err.message + "\n\nNo se ha perdido nada: prueba otra vez.");
+      }).then(function () { guardando = false; });
+    }
+    cargar();
   }
 
   /* ---------- arranque ---------- */
   function boot() {
     attachGesture();
-    if (window.PIVI_DEV) { markDevUI(); buildBar(); }
+    if (window.PIVI_DEV) { markDevUI(); buildFab(); }
+    var reopen = false;
+    try { reopen = sessionStorage.getItem(REOPEN) === "1"; sessionStorage.removeItem(REOPEN); } catch (e) {}
+    if (window.PIVI_DEV && reopen) openPanel();
+    else if (conEntrada()) history.back(); // resto de una hoja abierta antes de recargar
     if (SANDBOX_FAILED) {
       setTimeout(function () {
         window.alert("🛠 El modo pruebas no puede aislar los datos en este navegador, así que se ha desactivado.\n\nNo se ha tocado nada real: estás en modo normal.");
@@ -581,5 +734,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 
-  window.PiviDev = { enable: enableDev, disable: disableDev, restoreReal: restoreRealSnapshot, openGestor: openGestor, isOn: function () { return !!window.PIVI_DEV; } };
+  window.PiviDev = { enable: enableDev, disable: disableDev, restoreReal: restoreRealSnapshot, openGestor: openGestor, hoja: abrirHoja, isOn: function () { return !!window.PIVI_DEV; } };
 })();

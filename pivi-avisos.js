@@ -210,7 +210,7 @@
   var CSS =
     ".avisos-btn{position:relative}" +
     ".avisos-dot{position:absolute;top:5px;right:6px;width:10px;height:10px;border-radius:50%;background:var(--primary);box-shadow:0 0 0 2px var(--surface)}" +
-    ".avisos-modal{position:relative;text-align:left;max-width:440px}" +
+    ".avisos-modal{position:relative;text-align:left;max-width:440px;max-height:100%;overscroll-behavior:contain}" +
     ".avisos-modal h3{margin:0 44px 4px 0;font-family:var(--font-head);font-size:1.3rem;color:var(--text)}" +
     ".avisos-modal .av-sub{margin:0 0 12px;color:var(--text-soft);line-height:1.45}" +
     ".avisos-estado{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-soft);line-height:1.45;margin:4px 0 10px}" +
@@ -232,7 +232,7 @@
     ".avisos-acc{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}" +
     ".avisos-acc .btn{flex:1 1 150px}" +
     ".avisos-dev{margin-top:16px;padding:12px;border:2px dashed var(--border-strong);border-radius:14px}" +
-    ".avisos-dev textarea{width:100%;box-sizing:border-box;min-height:70px;margin:6px 0 8px;padding:9px 11px;border-radius:12px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);font:inherit;resize:vertical}";
+    ".avisos-dev textarea{width:100%;box-sizing:border-box;min-height:70px;margin:6px 0 8px;padding:9px 11px;border-radius:12px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);font:inherit;font-size:16px;resize:vertical}";
 
   var btn = null, overlay = null, ocupado = false;
 
@@ -262,7 +262,12 @@
     pintarBoton();
   }
 
-  function cerrar() { if (overlay) { overlay.remove(); overlay = null; } }
+  var soltar = null;
+  function cerrar() {
+    if (!overlay) return;
+    overlay.remove(); overlay = null;
+    if (soltar) { soltar(); soltar = null; }
+  }
 
   function abrir() {
     cerrar();
@@ -271,8 +276,10 @@
     overlay.innerHTML = '<div class="modal avisos-modal" role="dialog" aria-modal="true" aria-labelledby="avisosTit">' +
       '<button type="button" class="modal-close" aria-label="Cerrar">✕</button>' +
       '<h3 id="avisosTit">🔔 Avisos en este móvil</h3>' +
-      '<div id="avisosCuerpo"><p class="av-sub">Cargando…</p></div></div>';
+      '<div id="avisosCuerpo"><p class="av-sub">Cargando…</p></div>' + bloqueDev() + '</div>';
     document.body.appendChild(overlay);
+    if (window.PiviCore && PiviCore.lockPage) soltar = PiviCore.lockPage(overlay);
+    enlazar(overlay); // la nota va fuera de #avisosCuerpo: al repintarlo no se borra lo escrito
     overlay.addEventListener("click", function (e) {
       if (e.target === overlay || e.target.closest(".modal-close")) cerrar();
     });
@@ -310,13 +317,13 @@
       var msg = esIOS() && !instalada()
         ? "📲 En iPhone, los avisos solo llegan con Pivi instalada. En Safari, toca <b>Compartir</b> y luego <b>«Añadir a pantalla de inicio»</b>. Después abre Pivi desde su icono y vuelve aquí."
         : "Este navegador no puede recibir avisos. Prueba con Chrome o Safari, o instala Pivi en el móvil.";
-      box.innerHTML = '<div class="avisos-estado warn">' + msg + '</div>' + lista(false) + pie + bloqueDev();
+      box.innerHTML = '<div class="avisos-estado warn">' + msg + '</div>' + lista(false) + pie;
       return;
     }
     if (permiso() === "denied") {
       box.innerHTML = '<div class="avisos-estado warn">🔕 Los avisos de Pivi están bloqueados. Actívalos en los ajustes del ' +
         (esIOS() ? "iPhone (Ajustes → Notificaciones → Pivi)" : "navegador (el candado junto a la dirección → Notificaciones)") +
-        ' y vuelve aquí.</div>' + lista(false) + pie + bloqueDev();
+        ' y vuelve aquí.</div>' + lista(false) + pie;
       return;
     }
     subActual().then(function (s) {
@@ -327,16 +334,16 @@
         box.innerHTML = '<div class="avisos-estado ok">✅ Activados en este móvil. Elige cuáles quieres:</div>' + lista(true) +
           '<div class="avisos-acc">' +
           '<button type="button" class="btn secondary" data-av="prueba">📨 Enviar aviso de prueba</button>' +
-          '<button type="button" class="btn ghost" data-av="off">Desactivar aquí</button></div>' + pie + bloqueDev();
+          '<button type="button" class="btn ghost" data-av="off">Desactivar aquí</button></div>' + pie;
       } else {
         var preparado = !!(listo.reg && listo.clave);
         box.innerHTML = '<p class="av-sub">Que Pivi te avise aunque no la tengas abierta:</p>' + lista(false) +
           '<div class="avisos-acc"><button type="button" class="btn primary big" data-av="on"' + (preparado ? "" : " disabled") + '>' +
-          (preparado ? "🔔 Activar avisos en este móvil" : "Preparando…") + '</button></div>' + pie + bloqueDev();
+          (preparado ? "🔔 Activar avisos en este móvil" : "Preparando…") + '</button></div>' + pie;
       }
       enlazar(box);
     }).catch(function (e) {
-      box.innerHTML = '<div class="avisos-estado warn">No se ha podido comprobar: ' + esc(e.message) + '</div>' + bloqueDev();
+      box.innerHTML = '<div class="avisos-estado warn">No se ha podido comprobar: ' + esc(e.message) + '</div>';
       enlazar(box);
     });
   }

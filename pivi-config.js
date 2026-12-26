@@ -4,7 +4,7 @@
    Dos formas de editar:
    1) Edita este archivo y vuelve a publicar la web (valores por
       defecto, iguales en todos los dispositivos).
-   2) Usa el editor "📦 Contenido" del modo Dev (🛠) para cambiarlo
+   2) Usa "📦 Códigos, ruleta y PIN" del modo Dev (🛠) para cambiarlo
       EN CALIENTE: se guarda en Supabase y aparece al instante en
       todos los dispositivos, sin re-publicar.
 
@@ -88,10 +88,28 @@ window.PIVI_CONFIG = {
     return root + "/rest/v1/" + TABLE;
   }
 
+  // Con muy mala cobertura una petición puede quedarse colgada: a los 15 s se da por fallida
+  function pide(url, opts) {
+    if (!window.AbortController) return fetch(url, opts);
+    var ac = new AbortController();
+    var t = setTimeout(function () { ac.abort(); }, 15000);
+    return fetch(url, Object.assign({ signal: ac.signal }, opts))
+      .catch(function (e) { throw (e && e.name === "AbortError") ? new Error("la nube no responde") : e; })
+      .finally(function () { clearTimeout(t); });
+  }
+
+  var lastApplied = null;
   function apply(ov) {
     if (!ov) return;
+    var str = JSON.stringify(ov);
+    if (str === lastApplied) return; // nada nuevo: no se repinta
+    lastApplied = str;
     var C = window.PIVI_CONFIG;
     C.codigos = Object.assign({}, DEFAULTS.codigos, ov.codigos || {});
+    // códigos de este archivo que se han borrado desde el modo Dev
+    (Array.isArray(ov.codigosQuitados) ? ov.codigosQuitados : []).forEach(function (k) {
+      if (!ov.codigos || !(k in ov.codigos)) delete C.codigos[k];
+    });
     C.ruleta = (Array.isArray(ov.ruleta) && ov.ruleta.length) ? ov.ruleta.map(Number) : DEFAULTS.ruleta;
     C.devPin = ov.devPin || DEFAULTS.devPin;
     C.recompensasOverride = Object.assign({}, DEFAULTS.recompensasOverride, ov.recompensasOverride || {});
@@ -102,15 +120,21 @@ window.PIVI_CONFIG = {
   }
   function fetchRow() {
     var url = base() + "?id=eq." + encodeURIComponent(CLOUD.profileId) + "&select=*";
-    return fetch(url, { headers: headers(), cache: "no-store" })
+    return pide(url, { headers: headers(), cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (rows) { return rows && rows.length ? (rows[0].content || {}) : null; });
   }
 
-  function load() {
+  // Lee la nube y, si no se puede, FALLA (lo usan los editores del modo Dev:
+  // más vale no abrirlos que editar una lista vieja y pisar la buena)
+  var lastLoad = 0;
+  function refresh() {
     if (!CLOUD || !CLOUD.url) return Promise.resolve();
-    return fetchRow()
-      .then(function (content) { if (content) apply(content); })
+    lastLoad = Date.now();
+    return fetchRow().then(function (content) { if (content) apply(content); });
+  }
+  function load() {
+    return refresh()
       .catch(function (e) { if (window.console) console.info("[Pivi config] sin override de nube:", e.message); });
   }
 
@@ -123,22 +147,32 @@ window.PIVI_CONFIG = {
   // Guarda SOLO los campos que se pasan (p. ej. {codigos, ruleta, devPin} o
   // {recompensas, niveles}). Antes lee la nube y mezcla encima, así un editor
   // no borra lo que guardó el otro (ni lo que cambió el otro móvil).
+  // Se aplica en este móvil solo cuando la nube ha dicho que sí.
   function save(partial) {
     function strip(o) { var out = {}; Object.keys(o).forEach(function (k) { if (o[k] !== undefined) out[k] = o[k]; }); return out; }
+    if (partial.codigos) { // los de este archivo que ya no están en la lista: borrados de verdad
+      partial = Object.assign({}, partial, {
+        codigosQuitados: Object.keys(DEFAULTS.codigos).filter(function (k) { return !(k in partial.codigos); })
+      });
+    }
     if (!CLOUD || !CLOUD.url) {
       apply(Object.assign({}, current(), strip(partial))); // sin nube: solo en esta sesión
       return Promise.reject(new Error("Sin nube configurada"));
     }
     return fetchRow().then(function (cloud) {
       var content = Object.assign({}, cloud || current(), strip(partial));
-      apply(content); // refleja al instante en este dispositivo
       var body = [{ id: CLOUD.profileId, content: content, updated_at: new Date().toISOString() }];
       var h = Object.assign({}, headers(), { "Prefer": "resolution=merge-duplicates,return=minimal" });
-      return fetch(base(), { method: "POST", headers: h, body: JSON.stringify(body) })
-        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); });
+      return pide(base(), { method: "POST", headers: h, body: JSON.stringify(body) })
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); apply(content); });
     });
   }
 
   var ready = load(); // la 1.ª lectura de la nube (pivi-premios la espera un momento)
-  window.PiviContent = { load: load, save: save, current: current, ready: ready, hasCloud: !!(CLOUD && CLOUD.url) };
+  // La app instalada puede pasarse días abierta sin recargar: al volver a ella
+  // se miran otra vez los premios, precios y códigos (como mucho, una vez por minuto)
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && Date.now() - lastLoad > 60000) load();
+  });
+  window.PiviContent = { load: load, refresh: refresh, save: save, current: current, ready: ready, hasCloud: !!(CLOUD && CLOUD.url) };
 })();

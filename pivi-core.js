@@ -777,6 +777,7 @@
     var reduce = calm();
     var wrap = document.createElement("div");
     wrap.setAttribute("aria-hidden", "true");
+    wrap.className = "fx-pop";
     wrap.style.cssText = "position:fixed;left:50%;top:40%;width:0;height:0;z-index:1200;pointer-events:none;";
     var rays = document.createElement("div");
     var R = "clamp(240px,78vw,460px)";
@@ -917,6 +918,53 @@
     if (challengeRunning() && !leaveOk) { e.preventDefault(); e.returnValue = ""; }
   });
 
+  /* ---------------- VENTANA ABIERTA: página quieta y a la medida ----------------
+     Mientras una ventana (ov) está abierta: la página de detrás no se mueve y
+     la ventana ocupa justo lo que se ve, también con el teclado abierto (en el
+     iPhone el teclado tapa la página sin encogerla: la cabecera se iba por
+     arriba y no se podía volver). Devuelve la función que lo deshace. */
+  var locks = 0, lockY = 0;
+  function reveal(ov) { // el campo donde se escribe, siempre a la vista
+    var a = document.activeElement;
+    if (!a || !ov.contains(a) || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    var sc = a.parentElement;
+    while (sc && sc !== ov && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+    if (!sc || sc === ov) return;
+    var r = a.getBoundingClientRect(), v = sc.getBoundingClientRect(), gap = 14;
+    if (r.top < v.top + gap || r.height > v.height - 2 * gap) sc.scrollTop += r.top - v.top - gap;
+    else if (r.bottom > v.bottom - gap) sc.scrollTop += r.bottom - v.bottom + gap;
+  }
+  function lockPage(ov) {
+    var de = document.documentElement, b = document.body, vv = window.visualViewport, done = false;
+    if (locks++ === 0) {
+      lockY = window.scrollY;
+      var bar = window.innerWidth - de.clientWidth; // barra de scroll (ordenador): que no dé un salto
+      b.style.position = "fixed"; b.style.top = -lockY + "px"; b.style.left = "0"; b.style.right = bar + "px";
+      de.style.setProperty("--lock-y", lockY + "px");
+      de.classList.add("page-locked");
+    }
+    function fit() {
+      if (!vv || vv.scale > 1.01) return; // zoom hecho a propósito con los dedos: no se toca
+      ov.style.bottom = "auto";
+      ov.style.top = vv.offsetTop + "px";
+      ov.style.height = vv.height + "px";
+    }
+    function onResize() { fit(); reveal(ov); }
+    if (vv) { vv.addEventListener("resize", onResize); vv.addEventListener("scroll", fit); fit(); }
+    return function () {
+      if (done) return;
+      done = true;
+      if (vv) { vv.removeEventListener("resize", onResize); vv.removeEventListener("scroll", fit); }
+      if (--locks > 0) return;
+      b.style.position = b.style.top = b.style.left = b.style.right = "";
+      de.classList.remove("page-locked");
+      de.style.removeProperty("--lock-y");
+      de.style.scrollBehavior = "auto"; // vuelve donde estaba, sin animación
+      window.scrollTo(0, lockY);
+      de.style.scrollBehavior = "";
+    };
+  }
+
   /* ---------------- "▶ EMPEZAR": el juego no arranca solo ----------------
      Al elegir modo, el tablero se queda quieto con un botón grande encima.
      Al tocarlo: opts.onBegin() (p. ej. gastar el reto; si devuelve false
@@ -1036,7 +1084,7 @@
     applyTheme: applyTheme, toggleTheme: toggleTheme, preferred: preferred,
     setPointsUI: setPointsUI, toast: toast, onTap: onTap, focusGame: focusGame,
     guardChallenge: guardChallenge, confirmLeave: confirmLeave, challengeRunning: challengeRunning,
-    readyGate: readyGate, cancelGate: cancelGate,
+    readyGate: readyGate, cancelGate: cancelGate, lockPage: lockPage,
     celebrate: celebrate, celebrateReward: celebrateReward,
     confetti: confetti, fireworks: fireworksFx, jingle: jingle, fanfare: fanfare, bigEmojiPop: bigEmojiPop,
     sfx: sfx, note: note, _renderSfx: renderSfx,

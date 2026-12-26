@@ -134,6 +134,7 @@
       loading = Promise.all([file, cloudReady]).then(function () {
         rebuild(); notify(); migrate(); return catalog;
       });
+      loading.catch(function () { loading = null; }); // si ha fallado, se puede volver a intentar
     }
     return loading;
   }
